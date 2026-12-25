@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
+  <rect width="192" height="192" rx="38" fill="#23272e"/>
+  <rect x="12" y="12" width="168" height="168" rx="30" fill="#1b1f25" stroke="#3b9eff" stroke-width="5" opacity="0.9"/>
+  <!-- Blue water flow curve -->
+  <path d="M28 148 C48 148 56 126 78 126" fill="none" stroke="#1d6ef5" stroke-width="10" stroke-linecap="round"/>
+  <!-- Hydrant -->
+  <g transform="translate(36, 22) scale(1.0)">
+    <circle cx="60" cy="14" r="6.5" fill="#e55a41" stroke="#111" stroke-width="4"/>
+    <path d="M40 31 A20 16 0 0 1 80 31 Z" fill="#e85e45" stroke="#111" stroke-width="4" stroke-linejoin="round"/>
+    <rect x="33" y="29" width="54" height="9" rx="4.5" fill="#ed674e" stroke="#111" stroke-width="4"/>
+    <rect x="23" y="51" width="17" height="19" fill="#d94832" stroke="#111" stroke-width="4"/>
+    <rect x="17" y="45" width="7.5" height="31" rx="2" fill="#ed674e" stroke="#111" stroke-width="4"/>
+    <rect x="10.5" y="53" width="6.5" height="15" rx="1.8" fill="#ed674e" stroke="#111" stroke-width="3.6"/>
+    <rect x="80" y="51" width="17" height="19" fill="#d94832" stroke="#111" stroke-width="4"/>
+    <rect x="95.5" y="45" width="7.5" height="31" rx="2" fill="#ed674e" stroke="#111" stroke-width="4"/>
+    <rect x="103" y="53" width="6.5" height="15" rx="1.8" fill="#ed674e" stroke="#111" stroke-width="3.6"/>
+    <rect x="39" y="38" width="42" height="58" fill="#e04832" stroke="#111" stroke-width="4.2"/>
+    <circle cx="60" cy="60" r="16" fill="#ec644c" stroke="#111" stroke-width="4"/>
+    <circle cx="60" cy="60" r="9.5" fill="#dc4832" stroke="#111" stroke-width="3.6"/>
+    <rect x="32" y="95" width="56" height="9" rx="2.5" fill="#5e433d" stroke="#111" stroke-width="4"/>
+    <rect x="24" y="104" width="72" height="10" rx="3" fill="#4b342f" stroke="#111" stroke-width="4"/>
+  </g>
+</svg>
