@@ -866,6 +866,31 @@
         c.restore();
       }
 
+      function getBaseTransform() {
+        const bt = state.baseTransform;
+        return {
+          scale: (bt && bt.scale) || 1,
+          panX: (bt && bt.panX) || 0,
+          panY: (bt && bt.panY) || 0,
+        };
+      }
+
+      function worldToScreen(wx, wy, w, h) {
+        const bt = getBaseTransform();
+        return {
+          x: w / 2 + (wx - 0.5) * w * bt.scale + bt.panX * w,
+          y: h / 2 + (wy - 0.5) * h * bt.scale + bt.panY * h,
+        };
+      }
+
+      function screenToWorld(sx, sy, w, h) {
+        const bt = getBaseTransform();
+        return {
+          x: 0.5 + (sx - w / 2 - bt.panX * w) / (w * bt.scale),
+          y: 0.5 + (sy - h / 2 - bt.panY * h) / (h * bt.scale),
+        };
+      }
+
       function drawBaseMap(c, w, h) {
         if (state.baseImg && state.baseImg.complete && state.baseImg.naturalWidth > 0) {
           c.fillStyle = '#e5e8eb';
@@ -875,10 +900,10 @@
           const fitScale = Math.min(w / iw, h / ih);
           const dw = iw * fitScale;
           const dh = ih * fitScale;
-          const bt = state.baseTransform || { scale: 1, panX: 0, panY: 0 };
+          const bt = getBaseTransform();
           c.save();
-          c.translate(w / 2 + (bt.panX || 0) * w, h / 2 + (bt.panY || 0) * h);
-          c.scale(bt.scale || 1, bt.scale || 1);
+          c.translate(w / 2 + bt.panX * w, h / 2 + bt.panY * h);
+          c.scale(bt.scale, bt.scale);
           c.drawImage(state.baseImg, -dw / 2, -dh / 2, dw, dh);
           c.restore();
         } else {
@@ -942,8 +967,11 @@
         const pts = hose.points;
         if (!pts || pts.length < 2) return;
 
-        const baseW = Math.max(5, 6 * scaleFactor);
-        const outlineW = baseW + Math.max(3, 3.5 * scaleFactor);
+        const bt = getBaseTransform();
+        const combinedScale = scaleFactor * bt.scale;
+        const baseW = Math.max(4, 6 * combinedScale);
+        const outlineW = baseW + Math.max(2.5, 3.5 * combinedScale);
+        const pxPts = pts.map((p) => worldToScreen(p.x, p.y, viewW, viewH));
 
         c.save();
         c.lineCap = 'round';
@@ -951,9 +979,9 @@
 
         const tracePath = () => {
           c.beginPath();
-          c.moveTo(pts[0].x * viewW, pts[0].y * viewH);
-          for (let i = 1; i < pts.length; i++) {
-            c.lineTo(pts[i].x * viewW, pts[i].y * viewH);
+          c.moveTo(pxPts[0].x, pxPts[0].y);
+          for (let i = 1; i < pxPts.length; i++) {
+            c.lineTo(pxPts[i].x, pxPts[i].y);
           }
         };
 
@@ -976,9 +1004,8 @@
         c.stroke();
 
         // Compute straight-line geometry and draw SINGLE directional arrow at the END only
-        const pxPts = pts.map((p) => ({ x: p.x * viewW, y: p.y * viewH }));
         const totalLen = polylineLength(pxPts);
-        const arrowSize = Math.max(17, 19 * scaleFactor);
+        const arrowSize = Math.max(14, 19 * combinedScale);
 
         if (totalLen >= 18) {
           const startP = pxPts[0];
@@ -990,7 +1017,7 @@
         // Start cap dot
         c.fillStyle = HOSE_COLOR;
         c.strokeStyle = HOSE_OUTLINE;
-        c.lineWidth = 2.2;
+        c.lineWidth = Math.max(1.6, 2.2 * combinedScale);
         c.beginPath();
         c.arc(pxPts[0].x, pxPts[0].y, baseW * 0.65, 0, Math.PI * 2);
         c.fill();
@@ -1029,7 +1056,7 @@
           return { w: Math.max(96, tw + 28), h: 46 };
         }
         if (item.type === 'text') {
-          const text = (item.text || '標註文字').trim() || '標註文字';
+          const text = (item.text || '集水區').trim() || '集水區';
           c.save();
           c.font = '800 22px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
           const tw = c.measureText(text).width;
@@ -1040,14 +1067,15 @@
       }
 
       function drawItem(c, item, showSelection) {
-        const px = item.x * viewW;
-        const py = item.y * viewH;
+        const bt = getBaseTransform();
+        const screenPos = worldToScreen(item.x, item.y, viewW, viewH);
+        const effScale = (item.scale || 1) * bt.scale;
         const { w, h } = getItemBaseSize(item, c);
 
         c.save();
-        c.translate(px, py);
+        c.translate(screenPos.x, screenPos.y);
         c.rotate(item.angle || 0);
-        c.scale(item.scale || 1, item.scale || 1);
+        c.scale(effScale, effScale);
 
         if (item.type === 'hydrant') {
           if (hydrantImg.complete && hydrantImg.naturalWidth > 0) {
@@ -1076,7 +1104,7 @@
           c.textBaseline = 'middle';
           c.fillText((item.text || '樹林61').trim() || '樹林61', 0, 1);
         } else if (item.type === 'text') {
-          const text = (item.text || '標註文字').trim() || '標註文字';
+          const text = (item.text || '集水區').trim() || '集水區';
           c.font = '800 22px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
           c.textAlign = 'center';
           c.textBaseline = 'middle';
@@ -1091,7 +1119,7 @@
 
         // Selection box & desktop handles (not exported to PNG)
         if (showSelection) {
-          const invScale = 1 / (item.scale || 1);
+          const invScale = 1 / effScale;
           const pad = 8 * invScale;
           c.strokeStyle = '#0d6efd';
           c.lineWidth = 2 * invScale;
@@ -1163,7 +1191,7 @@
       function drawHoseDeleteHandle(c, hose) {
         const pts = hose.points;
         if (!pts || pts.length < 2) return;
-        const pxPts = pts.map((p) => ({ x: p.x * viewW, y: p.y * viewH }));
+        const pxPts = pts.map((p) => worldToScreen(p.x, p.y, viewW, viewH));
         const total = polylineLength(pxPts);
         const mid = samplePointAtDist(pxPts, total * 0.5);
         const hx = mid.x;
@@ -1206,14 +1234,14 @@
 
         // Draw items (hydrants, fire trucks, fire points, labels)
         if (!interactive) {
+          const bt = getBaseTransform();
           for (const item of state.items) {
             targetCtx.save();
-            const px = item.x * w;
-            const py = item.y * h;
+            const screenPos = worldToScreen(item.x, item.y, w, h);
             const { w: iw, h: ih } = getItemBaseSize(item, targetCtx);
-            targetCtx.translate(px, py);
+            targetCtx.translate(screenPos.x, screenPos.y);
             targetCtx.rotate(item.angle || 0);
-            targetCtx.scale((item.scale || 1) * scaleFactor, (item.scale || 1) * scaleFactor);
+            targetCtx.scale((item.scale || 1) * bt.scale * scaleFactor, (item.scale || 1) * bt.scale * scaleFactor);
             if (item.type === 'hydrant' && hydrantImg.complete) {
               targetCtx.drawImage(hydrantImg, -iw / 2, -ih / 2, iw, ih);
             } else if (item.type === 'fire' && fireImg.complete) {
@@ -1235,7 +1263,7 @@
               targetCtx.textBaseline = 'middle';
               targetCtx.fillText((item.text || '樹林61').trim() || '樹林61', 0, 1);
             } else if (item.type === 'text') {
-              const text = (item.text || '標註文字').trim() || '標註文字';
+              const text = (item.text || '集水區').trim() || '集水區';
               targetCtx.font = '800 22px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
               targetCtx.textAlign = 'center';
               targetCtx.textBaseline = 'middle';
@@ -1269,11 +1297,13 @@
       // Hit testing
       // ============================================================
       function toLocal(item, px, py) {
-        const dx = px - item.x * viewW;
-        const dy = py - item.y * viewH;
+        const bt = getBaseTransform();
+        const screenPos = worldToScreen(item.x, item.y, viewW, viewH);
+        const dx = px - screenPos.x;
+        const dy = py - screenPos.y;
         const cos = Math.cos(-(item.angle || 0));
         const sin = Math.sin(-(item.angle || 0));
-        const s = item.scale || 1;
+        const s = (item.scale || 1) * bt.scale;
         return {
           x: (dx * cos - dy * sin) / s,
           y: (dx * sin + dy * cos) / s,
@@ -1282,8 +1312,9 @@
 
       function hitTestHandle(item, px, py) {
         if (!item) return null;
+        const bt = getBaseTransform();
         const { w, h } = getItemBaseSize(item, ctx);
-        const s = item.scale || 1;
+        const s = (item.scale || 1) * bt.scale;
         const invScale = 1 / s;
         const pad = 8 * invScale;
         const hw = w / 2 + pad;
@@ -1299,11 +1330,12 @@
       }
 
       function hitTestItem(px, py) {
+        const bt = getBaseTransform();
         for (let i = state.items.length - 1; i >= 0; i--) {
           const item = state.items[i];
           const { w, h } = getItemBaseSize(item, ctx);
           const loc = toLocal(item, px, py);
-          const extra = 8 / (item.scale || 1);
+          const extra = 8 / ((item.scale || 1) * bt.scale);
           if (Math.abs(loc.x) <= w / 2 + extra && Math.abs(loc.y) <= h / 2 + extra) {
             return item;
           }
@@ -1322,7 +1354,7 @@
       }
 
       function hitTestHoseDelete(hose, px, py) {
-        const pxPts = hose.points.map((p) => ({ x: p.x * viewW, y: p.y * viewH }));
+        const pxPts = hose.points.map((p) => worldToScreen(p.x, p.y, viewW, viewH));
         const total = polylineLength(pxPts);
         const mid = samplePointAtDist(pxPts, total * 0.5);
         return Math.hypot(px - mid.x, py - (mid.y - 30)) <= 28;
@@ -1332,11 +1364,9 @@
         for (let i = state.hoses.length - 1; i >= 0; i--) {
           const pts = state.hoses[i].points;
           for (let j = 1; j < pts.length; j++) {
-            const d = distToSegment(
-              px, py,
-              pts[j - 1].x * viewW, pts[j - 1].y * viewH,
-              pts[j].x * viewW, pts[j].y * viewH
-            );
+            const p1 = worldToScreen(pts[j - 1].x, pts[j - 1].y, viewW, viewH);
+            const p2 = worldToScreen(pts[j].x, pts[j].y, viewW, viewH);
+            const d = distToSegment(px, py, p1.x, p1.y, p2.x, p2.y);
             if (d <= 24) return state.hoses[i];
           }
         }
@@ -1419,9 +1449,10 @@
         if (state.drawMode) {
           state.selectedItemId = null;
           state.selectedHoseId = null;
+          const wp = screenToWorld(pt.x, pt.y, viewW, viewH);
           state.activeHose = {
             id: state.nextId++,
-            points: [{ x: pt.x / viewW, y: pt.y / viewH }],
+            points: [wp],
           };
           dragState = { mode: 'hose' };
           scheduleRender();
@@ -1453,23 +1484,21 @@
             return;
           }
           if (handle === 'scale') {
-            const cx = currentSel.x * viewW;
-            const cy = currentSel.y * viewH;
+            const cp = worldToScreen(currentSel.x, currentSel.y, viewW, viewH);
             dragState = {
               mode: 'scale',
               item: currentSel,
-              startDist: Math.max(Math.hypot(pt.x - cx, pt.y - cy), 12),
+              startDist: Math.max(Math.hypot(pt.x - cp.x, pt.y - cp.y), 12),
               origScale: currentSel.scale || 1,
             };
             return;
           }
           if (handle === 'rotate') {
-            const cx = currentSel.x * viewW;
-            const cy = currentSel.y * viewH;
+            const cp = worldToScreen(currentSel.x, currentSel.y, viewW, viewH);
             dragState = {
               mode: 'rotate',
               item: currentSel,
-              startAngle: Math.atan2(pt.y - cy, pt.x - cx),
+              startAngle: Math.atan2(pt.y - cp.y, pt.x - cp.x),
               origAngle: currentSel.angle || 0,
             };
             return;
@@ -1501,11 +1530,15 @@
           }
           lastTap = { time: now, itemId: hitItem.id, x: pt.x, y: pt.y };
 
+          const cp = worldToScreen(hitItem.x, hitItem.y, viewW, viewH);
+          if (hitItem.type === 'truck') {
+            showToast('雙擊「樹林61」方框即可編輯分隊／代號');
+          }
           dragState = {
             mode: 'move',
             item: hitItem,
-            offsetX: pt.x - hitItem.x * viewW,
-            offsetY: pt.y - hitItem.y * viewH,
+            offsetX: pt.x - cp.x,
+            offsetY: pt.y - cp.y,
           };
           scheduleRender();
           return;
@@ -1554,12 +1587,13 @@
           const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
           const midX = (pts[0].x + pts[1].x) / 2;
           const midY = (pts[0].y + pts[1].y) / 2;
+          const bt = getBaseTransform();
 
           const item = dragState.item;
           item.scale = clamp(dragState.origScale * (dist / dragState.startDist), 0.35, 4.5);
           item.angle = dragState.origAngle + (angle - dragState.startAngle);
-          item.x = clamp(dragState.origX + (midX - dragState.startMidX) / viewW, 0.02, 0.98);
-          item.y = clamp(dragState.origY + (midY - dragState.startMidY) / viewH, 0.02, 0.98);
+          item.x = dragState.origX + (midX - dragState.startMidX) / (viewW * bt.scale);
+          item.y = dragState.origY + (midY - dragState.startMidY) / (viewH * bt.scale);
           scheduleRender();
           return;
         }
@@ -1589,28 +1623,27 @@
         }
 
         if (dragState.mode === 'hose' && state.activeHose) {
-          // Always keep a strictly STRAIGHT line from start point to current point
+          // Always keep a strictly STRAIGHT line from start point to current point (in world coords)
           const start = state.activeHose.points[0];
-          const nx = clamp(pt.x / viewW, 0, 1);
-          const ny = clamp(pt.y / viewH, 0, 1);
-          state.activeHose.points = [start, { x: nx, y: ny }];
+          const wp = screenToWorld(pt.x, pt.y, viewW, viewH);
+          state.activeHose.points = [start, wp];
           scheduleRender();
           return;
         }
 
         if (dragState.mode === 'move') {
           const item = dragState.item;
-          item.x = clamp((pt.x - dragState.offsetX) / viewW, 0.02, 0.98);
-          item.y = clamp((pt.y - dragState.offsetY) / viewH, 0.02, 0.98);
+          const wp = screenToWorld(pt.x - dragState.offsetX, pt.y - dragState.offsetY, viewW, viewH);
+          item.x = wp.x;
+          item.y = wp.y;
           scheduleRender();
           return;
         }
 
         if (dragState.mode === 'scale') {
           const item = dragState.item;
-          const cx = item.x * viewW;
-          const cy = item.y * viewH;
-          const dist = Math.hypot(pt.x - cx, pt.y - cy);
+          const cp = worldToScreen(item.x, item.y, viewW, viewH);
+          const dist = Math.hypot(pt.x - cp.x, pt.y - cp.y);
           item.scale = clamp(dragState.origScale * (dist / dragState.startDist), 0.35, 4.5);
           scheduleRender();
           return;
@@ -1618,9 +1651,8 @@
 
         if (dragState.mode === 'rotate') {
           const item = dragState.item;
-          const cx = item.x * viewW;
-          const cy = item.y * viewH;
-          const curAngle = Math.atan2(pt.y - cy, pt.x - cx);
+          const cp = worldToScreen(item.x, item.y, viewW, viewH);
+          const curAngle = Math.atan2(pt.y - cp.y, pt.x - cp.x);
           item.angle = dragState.origAngle + (curAngle - dragState.startAngle);
           scheduleRender();
         }
@@ -1630,7 +1662,7 @@
         activePointers.delete(e.pointerId);
 
         if (dragState && dragState.mode === 'hose' && state.activeHose) {
-          const pxPts = state.activeHose.points.map((p) => ({ x: p.x * viewW, y: p.y * viewH }));
+          const pxPts = state.activeHose.points.map((p) => worldToScreen(p.x, p.y, viewW, viewH));
           if (state.activeHose.points.length >= 2 && polylineLength(pxPts) >= 18) {
             state.hoses.push(state.activeHose);
             updateUndoHoseBtn();
@@ -1645,11 +1677,12 @@
           // Seamlessly transition back to single-finger move without jumping
           const remaining = Array.from(activePointers.values())[0];
           const item = dragState.item;
+          const cp = worldToScreen(item.x, item.y, viewW, viewH);
           dragState = {
             mode: 'move',
             item,
-            offsetX: remaining.x - item.x * viewW,
-            offsetY: remaining.y - item.y * viewH,
+            offsetX: remaining.x - cp.x,
+            offsetY: remaining.y - cp.y,
           };
           return;
         }
@@ -1728,20 +1761,24 @@
 
       function addItem(type, defaultText) {
         setDrawMode(false);
-        // Slight stagger if multiple items added at center so they don't hide completely
-        const jitter = ((state.items.length % 5) - 2) * 0.018;
+        // Place at the center of the current screen view, mapped into world coords
+        const jitter = ((state.items.length % 5) - 2) * 14;
+        const wp = screenToWorld(viewW * 0.5 + jitter, viewH * 0.5 + jitter, viewW, viewH);
         const item = {
           id: state.nextId++,
           type,
-          x: clamp(0.5 + jitter, 0.15, 0.85),
-          y: clamp(0.5 + jitter, 0.15, 0.85),
-          scale: 1,
+          x: wp.x,
+          y: wp.y,
+          scale: 1 / getBaseTransform().scale,
           angle: 0,
           text: defaultText || '',
         };
         state.items.push(item);
         state.selectedItemId = item.id;
         state.selectedHoseId = null;
+        if (type === 'truck') {
+          showToast('雙擊「樹林61」方框即可編輯分隊／代號');
+        }
         scheduleRender();
       }
 
@@ -1793,9 +1830,9 @@
         setDrawMode(!state.drawMode);
       });
 
-      // 6. Text label
+      // 6. Text label (default: 集水區)
       btnText.addEventListener('click', () => {
-        addItem('text', '水源標註');
+        addItem('text', '集水區');
         const added = state.items[state.items.length - 1];
         if (added) openEditModal(added);
       });
@@ -1938,7 +1975,7 @@
       function commitEditModal() {
         if (editingItem) {
           const val = editInput.value.trim();
-          editingItem.text = val || (editingItem.type === 'truck' ? '樹林61' : '標註文字');
+          editingItem.text = val || (editingItem.type === 'truck' ? '樹林61' : '集水區');
           scheduleRender();
         }
         closeEditModal();
