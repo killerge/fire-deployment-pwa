@@ -210,24 +210,24 @@
     /* Compact height tuning for landscape phones (~360-430px tall) */
     @media (max-height: 440px) {
       .toolbar {
-        flex-basis: 84px;
-        width: 84px;
+        flex-basis: 80px;
+        width: 80px;
         padding: 4px;
         gap: 3px;
       }
       .tool-btn {
-        min-height: 32px;
+        min-height: 34px;
         border-radius: 7px;
-        flex-direction: row;
-        gap: 4px;
-        padding: 2px 4px;
+        flex-direction: column;
+        gap: 1px;
+        padding: 2px;
       }
       .tool-btn svg {
-        width: 17px;
-        height: 17px;
+        width: 18px;
+        height: 18px;
       }
       .tool-btn span {
-        font-size: 11px;
+        font-size: 10px;
       }
     }
 
@@ -362,7 +362,10 @@
   <div class="app">
     <main class="canvas-stage" id="stage">
       <canvas id="board"></canvas>
-      <div class="mode-badge" id="modeBadge">水線繪製模式（滑動畫線，再點「水線」結束）</div>
+      <div class="mode-badge" id="modeBadge" style="display:flex;align-items:center;gap:8px;pointer-events:auto;">
+        <span>直線水線模式（拖曳拉出箭頭水線）</span>
+        <button type="button" id="undoHoseBtn" style="display:none;appearance:none;border:1px solid rgba(255,255,255,0.65);background:#d93025;color:#fff;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;cursor:pointer;">復原上條</button>
+      </div>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
       <div class="rotate-hint">建議橫持手機以獲得最佳操作空間</div>
     </main>
@@ -398,9 +401,32 @@
       </button>
 
       <button type="button" class="tool-btn" id="btnTruck" title="新增消防車代號框">
-        <svg viewBox="0 0 28 24">
-          <rect x="2" y="4" width="24" height="16" rx="3" fill="#ffffff" stroke="#d92626" stroke-width="3"/>
-          <text x="14" y="16" text-anchor="middle" fill="#111111" font-size="10.5" font-weight="900" font-family="sans-serif">61</text>
+        <svg viewBox="0 0 64 40">
+          <!-- Blue roof beacons -->
+          <rect x="7" y="9" width="4" height="4" rx="1" fill="#1d4ed8" stroke="#181818" stroke-width="1.2"/>
+          <rect x="50" y="7" width="5" height="5" rx="1" fill="#1d4ed8" stroke="#181818" stroke-width="1.2"/>
+          <!-- Roof ladder -->
+          <rect x="13" y="8" width="29" height="3.2" rx="1" fill="#b91c1c" stroke="#181818" stroke-width="1.2"/>
+          <!-- Rear body -->
+          <path d="M5 14 L8 11 L37 11 L37 31 L5 31 Z" fill="#e52521" stroke="#181818" stroke-width="1.8" stroke-linejoin="round"/>
+          <!-- Equipment shutters -->
+          <rect x="7" y="14.5" width="8.5" height="14" fill="#d8dcdf" stroke="#181818" stroke-width="1.2"/>
+          <rect x="16.5" y="14.5" width="9" height="14" fill="#d8dcdf" stroke="#181818" stroke-width="1.2"/>
+          <rect x="26.5" y="14.5" width="8.5" height="14" fill="#d8dcdf" stroke="#181818" stroke-width="1.2"/>
+          <!-- Yellow reflective stripe -->
+          <rect x="6" y="21.5" width="30" height="2.4" fill="#fde047" stroke="#181818" stroke-width="0.6"/>
+          <!-- Cab -->
+          <path d="M38 12 L55 12 L58 21 L58 31 L38 31 Z" fill="#ef2e24" stroke="#181818" stroke-width="1.8" stroke-linejoin="round"/>
+          <!-- Windows -->
+          <rect x="40" y="14.5" width="7" height="6.5" rx="0.8" fill="#4b5563" stroke="#181818" stroke-width="1.1"/>
+          <path d="M49 14.5 L54 14.5 L56 21 L49 21 Z" fill="#4b5563" stroke="#181818" stroke-width="1.1" stroke-linejoin="round"/>
+          <!-- Cab yellow stripe -->
+          <polygon points="39,23 57,24.5 57,26.8 39,25.3" fill="#fde047" stroke="#181818" stroke-width="0.5"/>
+          <!-- Wheels -->
+          <circle cx="19" cy="31" r="6" fill="#22252a" stroke="#111" stroke-width="1.2"/>
+          <circle cx="19" cy="31" r="2.6" fill="#d1d5db"/>
+          <circle cx="48" cy="31" r="6" fill="#22252a" stroke="#111" stroke-width="1.2"/>
+          <circle cx="48" cy="31" r="2.6" fill="#d1d5db"/>
         </svg>
         <span>消防車</span>
       </button>
@@ -413,10 +439,10 @@
         <span>火點</span>
       </button>
 
-      <button type="button" class="tool-btn" id="btnHose" title="繪製藍色水線">
-        <svg viewBox="0 0 24 24" fill="none">
-          <path d="M3 18C6 18 7 7 12 7s6 10 9 7" stroke="#3b9eff" stroke-width="3.2" stroke-linecap="round"/>
-          <path d="M17.5 11.5L21.5 14l-3.2 3.4" stroke="#9bd0ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <button type="button" class="tool-btn" id="btnHose" title="繪製藍色直線水線">
+        <svg viewBox="0 0 36 24" fill="none">
+          <line x1="3" y1="12" x2="27" y2="12" stroke="#3b9eff" stroke-width="4" stroke-linecap="round"/>
+          <polygon points="34,12 22,5 25,12 22,19" fill="#3b9eff"/>
         </svg>
         <span>水線</span>
       </button>
@@ -644,6 +670,7 @@
       const ctx = canvas.getContext('2d');
       const fileInput = document.getElementById('fileInput');
       const toastEl = document.getElementById('toast');
+      const undoHoseBtn = document.getElementById('undoHoseBtn');
 
       const btnLoad = document.getElementById('btnLoad');
       const btnHydrant = document.getElementById('btnHydrant');
@@ -944,30 +971,16 @@
         tracePath();
         c.stroke();
 
-        // Compute pixel-space polyline for evenly spaced crisp directional arrows
+        // Compute straight-line geometry and draw SINGLE directional arrow at the END only
         const pxPts = pts.map((p) => ({ x: p.x * viewW, y: p.y * viewH }));
         const totalLen = polylineLength(pxPts);
-        const arrowSize = Math.max(15, 17 * scaleFactor);
+        const arrowSize = Math.max(17, 19 * scaleFactor);
 
-        if (totalLen >= 28) {
-          // Midpoint arrows: always place at 50%, and if long add at 25% & 75% (or every ~150px)
-          if (totalLen > 320) {
-            const count = Math.min(8, Math.max(2, Math.floor(totalLen / 150)));
-            for (let i = 1; i < count; i++) {
-              const sample = samplePointAtDist(pxPts, (totalLen * i) / count);
-              drawArrowHead(c, sample.x, sample.y, sample.angle, arrowSize * 0.92, HOSE_COLOR, HOSE_OUTLINE);
-            }
-          } else if (totalLen >= 70) {
-            const mid = samplePointAtDist(pxPts, totalLen * 0.5);
-            drawArrowHead(c, mid.x, mid.y, mid.angle, arrowSize * 0.92, HOSE_COLOR, HOSE_OUTLINE);
-          }
-
-          // Endpoint arrow
-          const endSample = samplePointAtDist(pxPts, totalLen);
-          // Look slightly back along path for smooth direction
-          const backSample = samplePointAtDist(pxPts, Math.max(0, totalLen - Math.min(26, totalLen * 0.45)));
-          const endAngle = Math.atan2(endSample.y - backSample.y, endSample.x - backSample.x);
-          drawArrowHead(c, endSample.x, endSample.y, endAngle, arrowSize * 1.15, HOSE_COLOR, HOSE_OUTLINE);
+        if (totalLen >= 18) {
+          const startP = pxPts[0];
+          const endP = pxPts[pxPts.length - 1];
+          const endAngle = Math.atan2(endP.y - startP.y, endP.x - startP.x);
+          drawArrowHead(c, endP.x, endP.y, endAngle, arrowSize * 1.15, HOSE_COLOR, HOSE_OUTLINE);
         }
 
         // Start cap dot
@@ -1150,9 +1163,9 @@
         const total = polylineLength(pxPts);
         const mid = samplePointAtDist(pxPts, total * 0.5);
         const hx = mid.x;
-        const hy = mid.y - 28;
+        const hy = mid.y - 30;
         c.save();
-        drawHandleCircle(c, hx, hy, 13, '#d93025', '#fff', 1, 'delete');
+        drawHandleCircle(c, hx, hy, 16, '#d93025', '#fff', 1, 'delete');
         c.restore();
       }
 
@@ -1308,7 +1321,7 @@
         const pxPts = hose.points.map((p) => ({ x: p.x * viewW, y: p.y * viewH }));
         const total = polylineLength(pxPts);
         const mid = samplePointAtDist(pxPts, total * 0.5);
-        return Math.hypot(px - mid.x, py - (mid.y - 28)) <= 22;
+        return Math.hypot(px - mid.x, py - (mid.y - 30)) <= 28;
       }
 
       function hitTestHose(px, py) {
@@ -1320,7 +1333,7 @@
               pts[j - 1].x * viewW, pts[j - 1].y * viewH,
               pts[j].x * viewW, pts[j].y * viewH
             );
-            if (d <= 14) return state.hoses[i];
+            if (d <= 24) return state.hoses[i];
           }
         }
         return null;
@@ -1484,6 +1497,7 @@
           state.selectedItemId = null;
           state.selectedHoseId = hitHose.id;
           dragState = null;
+          showToast('點選水線上的紅色 × 即可刪除');
           scheduleRender();
           return;
         }
@@ -1520,14 +1534,12 @@
         }
 
         if (dragState.mode === 'hose' && state.activeHose) {
-          const pts = state.activeHose.points;
-          const prev = pts[pts.length - 1];
+          // Always keep a strictly STRAIGHT line from start point to current point
+          const start = state.activeHose.points[0];
           const nx = clamp(pt.x / viewW, 0, 1);
           const ny = clamp(pt.y / viewH, 0, 1);
-          if (Math.hypot((nx - prev.x) * viewW, (ny - prev.y) * viewH) >= 6) {
-            pts.push({ x: nx, y: ny });
-            scheduleRender();
-          }
+          state.activeHose.points = [start, { x: nx, y: ny }];
+          scheduleRender();
           return;
         }
 
@@ -1566,6 +1578,7 @@
           const pxPts = state.activeHose.points.map((p) => ({ x: p.x * viewW, y: p.y * viewH }));
           if (state.activeHose.points.length >= 2 && polylineLength(pxPts) >= 18) {
             state.hoses.push(state.activeHose);
+            updateUndoHoseBtn();
           }
           state.activeHose = null;
           dragState = null;
@@ -1613,10 +1626,30 @@
       // ============================================================
       // Toolbar actions (EXACTLY 9 buttons)
       // ============================================================
+      function updateUndoHoseBtn() {
+        if (undoHoseBtn) {
+          undoHoseBtn.style.display = state.hoses.length > 0 ? 'inline-block' : 'none';
+        }
+      }
+
+      if (undoHoseBtn) {
+        undoHoseBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (state.hoses.length > 0) {
+            state.hoses.pop();
+            state.selectedHoseId = null;
+            updateUndoHoseBtn();
+            showToast('已復原上一條水線');
+            scheduleRender();
+          }
+        });
+      }
+
       function setDrawMode(enabled) {
         state.drawMode = enabled;
         stage.classList.toggle('draw-mode', enabled);
         btnHose.classList.toggle('active', enabled);
+        updateUndoHoseBtn();
         if (enabled) {
           state.selectedItemId = null;
           state.selectedHoseId = null;
