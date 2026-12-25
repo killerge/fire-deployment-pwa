@@ -364,7 +364,7 @@
       <canvas id="board"></canvas>
       <div class="mode-badge" id="modeBadge" style="display:flex;align-items:center;gap:8px;pointer-events:auto;">
         <span>直線水線模式（拖曳拉出箭頭水線）</span>
-        <button type="button" id="undoHoseBtn" style="display:none;appearance:none;border:1px solid rgba(255,255,255,0.65);background:#d93025;color:#fff;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;cursor:pointer;">復原上條</button>
+        <button type="button" id="undoHoseBtn" style="display:none;appearance:none;border:1px solid rgba(255,255,255,0.65);background:#d93025;color:#fff;font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;cursor:pointer;">刪除這條水線</button>
       </div>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
       <div class="rotate-hint">建議橫持手機以獲得最佳操作空間</div>
@@ -465,13 +465,13 @@
         <span>暫存</span>
       </button>
 
-      <button type="button" class="tool-btn btn-download" id="btnDownload" title="下載 PNG 圖檔">
+      <button type="button" class="tool-btn btn-download" id="btnDownload" title="下載&amp;分享 PNG 圖檔">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
           <polyline points="7 10 12 15 17 10"/>
           <line x1="12" y1="15" x2="12" y2="3"/>
         </svg>
-        <span>下載</span>
+        <span style="font-size:10px;">下載&amp;分享</span>
       </button>
 
       <button type="button" class="tool-btn btn-clear" id="btnClear" title="清除畫布">
@@ -713,6 +713,7 @@
         nextId: 1,
         baseDataUrl: null,
         baseImg: null,
+        baseTransform: { scale: 1, panX: 0, panY: 0 },
         items: [],     // { id, type: 'hydrant'|'truck'|'fire'|'text', x, y, scale, angle, text }
         hoses: [],     // { id, points: [{x, y}, ...] }
         selectedItemId: null,
@@ -871,12 +872,15 @@
           c.fillRect(0, 0, w, h);
           const iw = state.baseImg.naturalWidth;
           const ih = state.baseImg.naturalHeight;
-          const scale = Math.min(w / iw, h / ih);
-          const dw = iw * scale;
-          const dh = ih * scale;
-          const dx = (w - dw) / 2;
-          const dy = (h - dh) / 2;
-          c.drawImage(state.baseImg, dx, dy, dw, dh);
+          const fitScale = Math.min(w / iw, h / ih);
+          const dw = iw * fitScale;
+          const dh = ih * fitScale;
+          const bt = state.baseTransform || { scale: 1, panX: 0, panY: 0 };
+          c.save();
+          c.translate(w / 2 + (bt.panX || 0) * w, h / 2 + (bt.panY || 0) * h);
+          c.scale(bt.scale || 1, bt.scale || 1);
+          c.drawImage(state.baseImg, -dw / 2, -dh / 2, dw, dh);
+          c.restore();
         } else {
           drawDefaultStreetMap(c, w, h);
         }
@@ -1359,26 +1363,42 @@
 
       function startPinchIfPossible() {
         if (activePointers.size !== 2) return false;
-        const item = getSelectedItem();
-        if (!item) return false;
         const pts = Array.from(activePointers.values());
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
         const midX = (pts[0].x + pts[1].x) / 2;
         const midY = (pts[0].y + pts[1].y) / 2;
-        dragState = {
-          mode: 'pinch',
-          item,
-          startDist: Math.max(dist, 12),
-          startAngle: angle,
-          origScale: item.scale || 1,
-          origAngle: item.angle || 0,
-          origX: item.x,
-          origY: item.y,
-          startMidX: midX,
-          startMidY: midY,
-        };
-        return true;
+        const item = getSelectedItem();
+        if (item) {
+          dragState = {
+            mode: 'pinch',
+            item,
+            startDist: Math.max(dist, 12),
+            startAngle: angle,
+            origScale: item.scale || 1,
+            origAngle: item.angle || 0,
+            origX: item.x,
+            origY: item.y,
+            startMidX: midX,
+            startMidY: midY,
+          };
+          return true;
+        }
+        // No item selected: two-finger pinch zooms/pans the loaded base map!
+        if (state.baseImg) {
+          const bt = state.baseTransform || { scale: 1, panX: 0, panY: 0 };
+          dragState = {
+            mode: 'basePinch',
+            startDist: Math.max(dist, 12),
+            origScale: bt.scale || 1,
+            origPanX: bt.panX || 0,
+            origPanY: bt.panY || 0,
+            startMidX: midX,
+            startMidY: midY,
+          };
+          return true;
+        }
+        return false;
       }
 
       canvas.addEventListener('pointerdown', (e) => {
@@ -1502,10 +1522,21 @@
           return;
         }
 
-        // Empty canvas tap clears selection
+        // Empty canvas tap clears selection; allow dragging loaded base map
         state.selectedItemId = null;
         state.selectedHoseId = null;
-        dragState = null;
+        if (state.baseImg) {
+          const bt = state.baseTransform || { scale: 1, panX: 0, panY: 0 };
+          dragState = {
+            mode: 'basePan',
+            startX: pt.x,
+            startY: pt.y,
+            origPanX: bt.panX || 0,
+            origPanY: bt.panY || 0,
+          };
+        } else {
+          dragState = null;
+        }
         scheduleRender();
       });
 
@@ -1529,6 +1560,30 @@
           item.angle = dragState.origAngle + (angle - dragState.startAngle);
           item.x = clamp(dragState.origX + (midX - dragState.startMidX) / viewW, 0.02, 0.98);
           item.y = clamp(dragState.origY + (midY - dragState.startMidY) / viewH, 0.02, 0.98);
+          scheduleRender();
+          return;
+        }
+
+        if (dragState.mode === 'basePinch' && activePointers.size >= 2) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const midX = (pts[0].x + pts[1].x) / 2;
+          const midY = (pts[0].y + pts[1].y) / 2;
+          state.baseTransform = {
+            scale: clamp(dragState.origScale * (dist / dragState.startDist), 0.5, 5.0),
+            panX: dragState.origPanX + (midX - dragState.startMidX) / viewW,
+            panY: dragState.origPanY + (midY - dragState.startMidY) / viewH,
+          };
+          scheduleRender();
+          return;
+        }
+
+        if (dragState.mode === 'basePan') {
+          state.baseTransform = {
+            scale: (state.baseTransform && state.baseTransform.scale) || 1,
+            panX: dragState.origPanX + (pt.x - dragState.startX) / viewW,
+            panY: dragState.origPanY + (pt.y - dragState.startY) / viewH,
+          };
           scheduleRender();
           return;
         }
@@ -1607,6 +1662,20 @@
       canvas.addEventListener('pointerup', endPointer);
       canvas.addEventListener('pointercancel', endPointer);
 
+      // Desktop mouse wheel zoom for loaded base map (when no item selected)
+      canvas.addEventListener('wheel', (e) => {
+        if (!state.baseImg || state.drawMode || state.selectedItemId != null) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.1 : 0.9;
+        const bt = state.baseTransform || { scale: 1, panX: 0, panY: 0 };
+        state.baseTransform = {
+          scale: clamp((bt.scale || 1) * factor, 0.5, 5.0),
+          panX: bt.panX || 0,
+          panY: bt.panY || 0,
+        };
+        scheduleRender();
+      }, { passive: false });
+
       // Extra desktop dblclick safeguard
       canvas.addEventListener('dblclick', (e) => {
         if (state.drawMode) return;
@@ -1639,7 +1708,7 @@
             state.hoses.pop();
             state.selectedHoseId = null;
             updateUndoHoseBtn();
-            showToast('已復原上一條水線');
+            showToast('已刪除這條水線');
             scheduleRender();
           }
         });
@@ -1691,7 +1760,8 @@
           const dataUrl = reader.result;
           loadBaseImage(dataUrl, () => {
             state.baseDataUrl = dataUrl;
-            showToast('底圖載入成功');
+            state.baseTransform = { scale: 1, panX: 0, panY: 0 };
+            showToast('底圖載入成功（空白處可拖曳移動／雙指縮放）');
             scheduleRender();
           });
         };
@@ -1737,6 +1807,7 @@
           version: 1,
           savedAt: new Date().toISOString(),
           baseDataUrl: state.baseDataUrl,
+          baseTransform: state.baseTransform,
           items: state.items,
           hoses: state.hoses,
           nextId: state.nextId,
@@ -1831,6 +1902,7 @@
       clearConfirm.addEventListener('click', () => {
         state.baseDataUrl = null;
         state.baseImg = null;
+        state.baseTransform = { scale: 1, panX: 0, panY: 0 };
         state.items = [];
         state.hoses = [];
         state.selectedItemId = null;
@@ -1924,6 +1996,13 @@
         state.nextId = Number(draft.nextId) || (state.items.length + state.hoses.length + 1);
         state.selectedItemId = null;
         state.selectedHoseId = null;
+        state.baseTransform = (draft.baseTransform && typeof draft.baseTransform === 'object')
+          ? {
+              scale: Number(draft.baseTransform.scale) || 1,
+              panX: Number(draft.baseTransform.panX) || 0,
+              panY: Number(draft.baseTransform.panY) || 0,
+            }
+          : { scale: 1, panX: 0, panY: 0 };
         if (draft.baseDataUrl) {
           state.baseDataUrl = draft.baseDataUrl;
           loadBaseImage(draft.baseDataUrl, () => scheduleRender());
