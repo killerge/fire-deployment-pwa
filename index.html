@@ -1,0 +1,1955 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="水源部署圖">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#1e2227">
+  <meta name="format-detection" content="telephone=no">
+  <title>離線版消防車及水源部署圖編輯器</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #14171a;
+      color: #f4f6f8;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
+      overscroll-behavior: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: row;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      padding-left: env(safe-area-inset-left, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      background: #181b20;
+    }
+
+    /* Left maximized canvas region */
+    .canvas-stage {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #d8dce0;
+      touch-action: none;
+    }
+
+    #board {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: default;
+    }
+
+    .canvas-stage.draw-mode #board {
+      cursor: crosshair;
+    }
+
+    /* Subtle status chip when hose drawing mode is active */
+    .mode-badge {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(12, 74, 158, 0.92);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      pointer-events: none;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    .canvas-stage.draw-mode .mode-badge {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Toast feedback */
+    .toast {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-12px);
+      padding: 8px 16px;
+      border-radius: 8px;
+      background: rgba(24, 28, 34, 0.92);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 40;
+      white-space: nowrap;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Right compact high-contrast tactical toolbar */
+    .toolbar {
+      flex: 0 0 92px;
+      width: 92px;
+      height: 100%;
+      background: #23272e;
+      border-left: 2px solid #3c434e;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: space-between;
+      padding: 6px;
+      gap: 5px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+    }
+
+    .tool-btn {
+      appearance: none;
+      border: 1.5px solid #474f5c;
+      border-radius: 9px;
+      background: #2e343d;
+      color: #f4f6f8;
+      flex: 1 1 0;
+      min-height: 40px;
+      padding: 3px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+
+    .tool-btn:active {
+      transform: scale(0.95);
+      background: #3d4552;
+    }
+
+    .tool-btn svg {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      display: block;
+    }
+
+    .tool-btn span {
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .tool-btn.active {
+      background: #1463d6;
+      border-color: #7eb5ff;
+      color: #ffffff;
+      box-shadow: 0 0 0 2px rgba(126, 181, 255, 0.35);
+    }
+
+    .tool-btn.btn-save {
+      border-color: #3f7a58;
+      background: #273e31;
+    }
+    .tool-btn.btn-save:active {
+      background: #325441;
+    }
+
+    .tool-btn.btn-download {
+      border-color: #466fa3;
+      background: #24364d;
+    }
+    .tool-btn.btn-download:active {
+      background: #2e4868;
+    }
+
+    .tool-btn.btn-clear {
+      border-color: #8a3d3d;
+      background: #402626;
+      color: #ffd7d7;
+    }
+    .tool-btn.btn-clear:active {
+      background: #5c3131;
+    }
+
+    /* Compact height tuning for landscape phones (~360-430px tall) */
+    @media (max-height: 440px) {
+      .toolbar {
+        flex-basis: 84px;
+        width: 84px;
+        padding: 4px;
+        gap: 3px;
+      }
+      .tool-btn {
+        min-height: 32px;
+        border-radius: 7px;
+        flex-direction: row;
+        gap: 4px;
+        padding: 2px 4px;
+      }
+      .tool-btn svg {
+        width: 17px;
+        height: 17px;
+      }
+      .tool-btn span {
+        font-size: 11px;
+      }
+    }
+
+    /* Modal overlays (text edit, clear confirm, restore prompt, image preview fallback) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 12, 16, 0.62);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 16px;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: min(380px, 100%);
+      background: #252a32;
+      border: 2px solid #4d5563;
+      border-radius: 14px;
+      padding: 18px;
+      color: #f4f6f8;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+    }
+
+    .modal-title {
+      margin: 0 0 10px 0;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .modal-desc {
+      margin: 0 0 14px 0;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #cfd6e0;
+    }
+
+    .modal-input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 9px;
+      border: 2px solid #596373;
+      background: #14171c;
+      color: #ffffff;
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      outline: none;
+      -webkit-user-select: text;
+      user-select: text;
+    }
+    .modal-input:focus {
+      border-color: #6ea8fe;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+
+    .modal-btn {
+      appearance: none;
+      border: 1.5px solid #566070;
+      border-radius: 9px;
+      background: #333a45;
+      color: #f4f6f8;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 10px 16px;
+      cursor: pointer;
+    }
+    .modal-btn.primary {
+      background: #1967d2;
+      border-color: #6ea8fe;
+      color: #fff;
+    }
+    .modal-btn.danger {
+      background: #c62828;
+      border-color: #ff8a80;
+      color: #fff;
+    }
+
+    .preview-img {
+      display: block;
+      max-width: 100%;
+      max-height: 58vh;
+      margin: 0 auto 12px auto;
+      border-radius: 8px;
+      border: 1px solid #4c5563;
+      background: #111;
+      -webkit-touch-callout: default;
+      -webkit-user-select: auto;
+      user-select: auto;
+    }
+
+    /* Hidden file picker */
+    #fileInput {
+      display: none;
+    }
+
+    /* Landscape guidance overlay only when phone is held upright and very narrow */
+    .rotate-hint {
+      display: none;
+    }
+    @media (orientation: portrait) and (max-width: 560px) {
+      .toolbar {
+        flex-basis: 76px;
+        width: 76px;
+      }
+      .rotate-hint {
+        position: absolute;
+        bottom: 10px;
+        left: 10px;
+        background: rgba(24, 28, 34, 0.8);
+        color: #f1f5f9;
+        font-size: 12px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        pointer-events: none;
+        display: block;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <main class="canvas-stage" id="stage">
+      <canvas id="board"></canvas>
+      <div class="mode-badge" id="modeBadge">水線繪製模式（滑動畫線，再點「水線」結束）</div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+      <div class="rotate-hint">建議橫持手機以獲得最佳操作空間</div>
+    </main>
+
+    <aside class="toolbar" aria-label="戰術部署工具列">
+      <button type="button" class="tool-btn" id="btnLoad" title="載入圖片">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="16" rx="2"/>
+          <circle cx="8.5" cy="9.5" r="1.5"/>
+          <path d="M21 15l-5-5L5 20"/>
+        </svg>
+        <span>載入圖片</span>
+      </button>
+
+      <button type="button" class="tool-btn" id="btnHydrant" title="新增消防栓">
+        <svg viewBox="0 0 64 64">
+          <path d="M22 16a10 10 0 0 1 20 0z" fill="#e85b42" stroke="#181818" stroke-width="2.6" stroke-linejoin="round"/>
+          <circle cx="32" cy="8.5" r="3.2" fill="#e85b42" stroke="#181818" stroke-width="2.4"/>
+          <rect x="17" y="15.5" width="30" height="4.5" rx="2.2" fill="#eb634b" stroke="#181818" stroke-width="2.5"/>
+          <rect x="12" y="26.5" width="8.5" height="9" fill="#d94832" stroke="#181818" stroke-width="2.4"/>
+          <rect x="9.5" y="24" width="3.8" height="14" rx="1" fill="#ec644d" stroke="#181818" stroke-width="2.3"/>
+          <rect x="6.5" y="27.5" width="3" height="7" rx="0.8" fill="#ec644d" stroke="#181818" stroke-width="2.2"/>
+          <rect x="43.5" y="26.5" width="8.5" height="9" fill="#d94832" stroke="#181818" stroke-width="2.4"/>
+          <rect x="50.7" y="24" width="3.8" height="14" rx="1" fill="#ec644d" stroke="#181818" stroke-width="2.3"/>
+          <rect x="54.5" y="27.5" width="3" height="7" rx="0.8" fill="#ec644d" stroke="#181818" stroke-width="2.2"/>
+          <rect x="20.5" y="20" width="23" height="29" fill="#e04832" stroke="#181818" stroke-width="2.6"/>
+          <circle cx="32" cy="31" r="8.2" fill="#eb634b" stroke="#181818" stroke-width="2.4"/>
+          <circle cx="32" cy="31" r="4.6" fill="#df4b36" stroke="#181818" stroke-width="2.2"/>
+          <rect x="17" y="49" width="30" height="4.5" rx="1.2" fill="#5e433d" stroke="#181818" stroke-width="2.4"/>
+          <rect x="13" y="53.5" width="38" height="5" rx="1.6" fill="#4f3732" stroke="#181818" stroke-width="2.5"/>
+        </svg>
+        <span>消防栓</span>
+      </button>
+
+      <button type="button" class="tool-btn" id="btnTruck" title="新增消防車代號框">
+        <svg viewBox="0 0 28 24">
+          <rect x="2" y="4" width="24" height="16" rx="3" fill="#ffffff" stroke="#d92626" stroke-width="3"/>
+          <text x="14" y="16" text-anchor="middle" fill="#111111" font-size="10.5" font-weight="900" font-family="sans-serif">61</text>
+        </svg>
+        <span>消防車</span>
+      </button>
+
+      <button type="button" class="tool-btn" id="btnFire" title="新增火點">
+        <svg viewBox="0 0 24 24">
+          <path d="M12.6 2.2c.4 3.2-1.8 5.2-2.6 6.8-.4-1.2-1.3-2.2-1.3-2.2C6.4 9.1 5 11.7 5 14.5 5 18.6 8.1 22 12 22s7-3.4 7-7.5c0-4.4-3.2-7.5-6.4-12.3z" fill="#f94c10" stroke="#181818" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M12.2 10.2c1.8 2 3.1 3.7 3.1 6.1 0 2.1-1.5 3.8-3.3 3.8s-3.3-1.7-3.3-3.8c0-1.5.7-2.8 1.5-3.8.3.9 1 1.4 1 1.4.4-1.4.9-2.5 1-3.7z" fill="#ffd43b"/>
+        </svg>
+        <span>火點</span>
+      </button>
+
+      <button type="button" class="tool-btn" id="btnHose" title="繪製藍色水線">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M3 18C6 18 7 7 12 7s6 10 9 7" stroke="#3b9eff" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M17.5 11.5L21.5 14l-3.2 3.4" stroke="#9bd0ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>水線</span>
+      </button>
+
+      <button type="button" class="tool-btn" id="btnText" title="新增文字標註">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 6V4h16v2"/>
+          <path d="M12 4v16"/>
+          <path d="M8 20h8"/>
+        </svg>
+        <span>文字</span>
+      </button>
+
+      <button type="button" class="tool-btn btn-save" id="btnSave" title="暫存至本機">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+          <path d="M17 21v-8H7v8"/>
+          <path d="M7 3v5h8"/>
+        </svg>
+        <span>暫存</span>
+      </button>
+
+      <button type="button" class="tool-btn btn-download" id="btnDownload" title="下載 PNG 圖檔">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        <span>下載</span>
+      </button>
+
+      <button type="button" class="tool-btn btn-clear" id="btnClear" title="清除畫布">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6"/>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+          <path d="M10 11v6"/>
+          <path d="M14 11v6"/>
+          <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+        </svg>
+        <span>清除</span>
+      </button>
+    </aside>
+  </div>
+
+  <input type="file" id="fileInput" accept="image/*">
+
+  <!-- Text edit modal -->
+  <div class="modal-backdrop" id="editModal" role="dialog" aria-modal="true" aria-labelledby="editModalTitle">
+    <div class="modal-card">
+      <h2 class="modal-title" id="editModalTitle">編輯文字內容</h2>
+      <input type="text" class="modal-input" id="editInput" maxlength="40" placeholder="例如：樹林61、樹林11">
+      <div class="modal-actions">
+        <button type="button" class="modal-btn" id="editCancel">取消</button>
+        <button type="button" class="modal-btn primary" id="editOk">確定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clear confirm modal -->
+  <div class="modal-backdrop" id="clearModal" role="dialog" aria-modal="true" aria-labelledby="clearModalTitle">
+    <div class="modal-card">
+      <h2 class="modal-title" id="clearModalTitle">確認清除畫布？</h2>
+      <p class="modal-desc">將會清空目前的底圖、所有藍色水線與部署物件。若尚未暫存，建議先點「暫存」或「下載」。</p>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn" id="clearCancel">取消</button>
+        <button type="button" class="modal-btn danger" id="clearConfirm">確定清除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Restore draft modal -->
+  <div class="modal-backdrop" id="restoreModal" role="dialog" aria-modal="true" aria-labelledby="restoreModalTitle">
+    <div class="modal-card">
+      <h2 class="modal-title" id="restoreModalTitle">偵測到本機暫存</h2>
+      <p class="modal-desc" id="restoreDesc">要還原上次儲存的部署圖嗎？</p>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn" id="restoreSkip">重新開始</button>
+        <button type="button" class="modal-btn primary" id="restoreOk">還原暫存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Image export preview modal (fallback for iOS standalone PWA) -->
+  <div class="modal-backdrop" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+    <div class="modal-card">
+      <h2 class="modal-title" id="exportModalTitle">部署圖已產生</h2>
+      <p class="modal-desc">若手機未自動下載，請長按下方圖片並選擇「儲存影像／加入照片」。</p>
+      <img class="preview-img" id="exportImg" alt="消防水源部署圖匯出預覽">
+      <div class="modal-actions">
+        <button type="button" class="modal-btn primary" id="exportClose">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // Embedded high-contrast SVG assets (100% offline, zero CDN)
+      // ============================================================
+      const HYDRANT_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+        <!-- Dome & finial -->
+        <circle cx="60" cy="14" r="6.5" fill="#e55a41" stroke="#181818" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M40 31 A20 16 0 0 1 80 31 Z" fill="#e85e45" stroke="#181818" stroke-width="4" stroke-linejoin="round"/>
+        <!-- Top flange lip -->
+        <rect x="33" y="29" width="54" height="9" rx="4.5" fill="#ed674e" stroke="#181818" stroke-width="4" stroke-linejoin="round"/>
+        <!-- Left outlet -->
+        <rect x="23" y="51" width="17" height="19" fill="#d94832" stroke="#181818" stroke-width="4" stroke-linejoin="round"/>
+        <rect x="17" y="45" width="7.5" height="31" rx="2" fill="#ed674e" stroke="#181818" stroke-width="4" stroke-linejoin="round"/>
+        <rect x="10.5" y="53" width="6.5" height="15" rx="1.8" fill="#ed674e" stroke="#181818" stroke-width="3.6" stroke-linejoin="round"/>
+        <!-- Right outlet -->
+        <rect x="80" y="51" width="17" height="19" fill="#d94832" stroke="#181818" stroke-width="4" stroke-linejoin="round"/>
+        <rect x="95.5" y="45" width="7.5" height="31" rx="2" fill="#ed674e" stroke="#181818" stroke-width="4" stroke-linejoin="round"/>
+        <rect x="103" y="53" width="6.5" height="15" rx="1.8" fill="#ed674e" stroke="#181818" stroke-width="3.6" stroke-linejoin="round"/>
+        <!-- Main barrel -->
+        <rect x="39" y="38" width="42" height="58" fill="#e04832" stroke="#181818" stroke-width="4.2" stroke-linejoin="round"/>
+        <!-- Subtle highlight stripe -->
+        <rect x="44" y="42" width="5" height="49" rx="2.5" fill="#f0725b" opacity="0.45"/>
+        <!-- Front circular outlet -->
+        <circle cx="60" cy="60" r="16" fill="#ec644c" stroke="#181818" stroke-width="4"/>
+        <circle cx="60" cy="60" r="9.5" fill="#dc4832" stroke="#181818" stroke-width="3.6"/>
+        <!-- Stepped dark brown base -->
+        <rect x="32" y="95" width="56" height="9" rx="2.5" fill="#5e433d" stroke="#181818" stroke-width="4" stroke-linejoin="round"/>
+        <rect x="24" y="104" width="72" height="10" rx="3" fill="#4b342f" stroke="#181818" stroke-width="4" stroke-linejoin="round"/>
+      </svg>`;
+
+      const FIRE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+        <!-- High-contrast outer glow ring for readability on busy maps -->
+        <circle cx="60" cy="68" r="46" fill="#ff3b14" opacity="0.22"/>
+        <path d="M64 10 C67 27 54 37 50 47 C48 41 43 35 43 35 C30 48 22 61 22 76 C22 97 39 112 60 112 C81 112 98 97 98 76 C98 52 80 35 64 10 Z"
+              fill="#f03e14" stroke="#181818" stroke-width="4.5" stroke-linejoin="round"/>
+        <path d="M61 36 C71 48 83 59 83 76 C83 91 73 102 60 102 C47 102 37 91 37 76 C37 66 43 58 49 52 C51 57 55 60 55 60 C58 51 60 44 61 36 Z"
+              fill="#ff8f1a" stroke="#b8240a" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M60 60 C66 68 72 74 72 83 C72 91 67 96 60 96 C53 96 48 91 48 83 C48 75 54 68 60 60 Z"
+              fill="#ffe44d"/>
+      </svg>`;
+
+      function svgToImage(svgText) {
+        const img = new Image();
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText);
+        return img;
+      }
+
+      const hydrantImg = svgToImage(HYDRANT_SVG);
+      const fireImg = svgToImage(FIRE_SVG);
+
+      hydrantImg.onload = () => scheduleRender();
+      fireImg.onload = () => scheduleRender();
+
+      // ============================================================
+      // IndexedDB local draft storage (with localStorage fallback)
+      // ============================================================
+      const DB_NAME = 'fire_deployment_pwa_db';
+      const DB_STORE = 'drafts';
+      const DRAFT_KEY = 'latest_draft';
+      const LS_FALLBACK_KEY = 'fire_deployment_draft_v1';
+
+      function openDB() {
+        return new Promise((resolve, reject) => {
+          if (!window.indexedDB) {
+            reject(new Error('No IndexedDB'));
+            return;
+          }
+          const req = indexedDB.open(DB_NAME, 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains(DB_STORE)) {
+              db.createObjectStore(DB_STORE);
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      async function saveDraftToStorage(payload) {
+        try {
+          const db = await openDB();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(DB_STORE, 'readwrite');
+            tx.objectStore(DB_STORE).put(payload, DRAFT_KEY);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          });
+          db.close();
+          return true;
+        } catch (_err) {
+          try {
+            localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(payload));
+            return true;
+          } catch (_err2) {
+            return false;
+          }
+        }
+      }
+
+      async function loadDraftFromStorage() {
+        try {
+          const db = await openDB();
+          const data = await new Promise((resolve, reject) => {
+            const tx = db.transaction(DB_STORE, 'readonly');
+            const req = tx.objectStore(DB_STORE).get(DRAFT_KEY);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error);
+          });
+          db.close();
+          if (data) return data;
+        } catch (_err) {
+          // fallback below
+        }
+        try {
+          const raw = localStorage.getItem(LS_FALLBACK_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch (_err2) {
+          return null;
+        }
+      }
+
+      // ============================================================
+      // DOM refs & state
+      // ============================================================
+      const stage = document.getElementById('stage');
+      const canvas = document.getElementById('board');
+      const ctx = canvas.getContext('2d');
+      const fileInput = document.getElementById('fileInput');
+      const toastEl = document.getElementById('toast');
+
+      const btnLoad = document.getElementById('btnLoad');
+      const btnHydrant = document.getElementById('btnHydrant');
+      const btnTruck = document.getElementById('btnTruck');
+      const btnFire = document.getElementById('btnFire');
+      const btnHose = document.getElementById('btnHose');
+      const btnText = document.getElementById('btnText');
+      const btnSave = document.getElementById('btnSave');
+      const btnDownload = document.getElementById('btnDownload');
+      const btnClear = document.getElementById('btnClear');
+
+      const editModal = document.getElementById('editModal');
+      const editModalTitle = document.getElementById('editModalTitle');
+      const editInput = document.getElementById('editInput');
+      const editCancel = document.getElementById('editCancel');
+      const editOk = document.getElementById('editOk');
+
+      const clearModal = document.getElementById('clearModal');
+      const clearCancel = document.getElementById('clearCancel');
+      const clearConfirm = document.getElementById('clearConfirm');
+
+      const restoreModal = document.getElementById('restoreModal');
+      const restoreDesc = document.getElementById('restoreDesc');
+      const restoreSkip = document.getElementById('restoreSkip');
+      const restoreOk = document.getElementById('restoreOk');
+
+      const exportModal = document.getElementById('exportModal');
+      const exportImg = document.getElementById('exportImg');
+      const exportClose = document.getElementById('exportClose');
+
+      let dpr = Math.min(window.devicePixelRatio || 1, 3);
+      let viewW = 1000;
+      let viewH = 600;
+
+      // World space coordinate system: 1000 x 600 mapped aspect-fit to viewport
+      // Actually we store normalized coordinates inside canvas CSS dims OR a stable world rect
+      // Storing inside a virtual reference plane tied to initial/current aspect ensures
+      // consistent layout between mobile screen, window resize, and high-res PNG export.
+      const state = {
+        nextId: 1,
+        baseDataUrl: null,
+        baseImg: null,
+        items: [],     // { id, type: 'hydrant'|'truck'|'fire'|'text', x, y, scale, angle, text }
+        hoses: [],     // { id, points: [{x, y}, ...] }
+        selectedItemId: null,
+        selectedHoseId: null,
+        drawMode: false,
+        activeHose: null,
+      };
+
+      const HOSE_COLOR = '#1d6ef5';
+      const HOSE_OUTLINE = '#ffffff';
+
+      let renderPending = false;
+      function scheduleRender() {
+        if (renderPending) return;
+        renderPending = true;
+        requestAnimationFrame(() => {
+          renderPending = false;
+          render(ctx, viewW, viewH, true);
+        });
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      function resizeCanvas() {
+        const rect = stage.getBoundingClientRect();
+        viewW = Math.max(200, Math.round(rect.width));
+        viewH = Math.max(150, Math.round(rect.height));
+        dpr = Math.min(window.devicePixelRatio || 1, 3);
+        canvas.width = Math.round(viewW * dpr);
+        canvas.height = Math.round(viewH * dpr);
+        canvas.style.width = viewW + 'px';
+        canvas.style.height = viewH + 'px';
+        scheduleRender();
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', () => {
+        setTimeout(resizeCanvas, 120);
+        setTimeout(resizeCanvas, 350);
+      });
+
+      // Prevent Safari gesture zoom/scroll on canvas stage
+      ['gesturestart', 'gesturechange', 'gestureend'].forEach((evtName) => {
+        stage.addEventListener(evtName, (e) => e.preventDefault(), { passive: false });
+      });
+
+      // ============================================================
+      // Background drawing (default clean light-gray street grid OR loaded image)
+      // ============================================================
+      function drawDefaultStreetMap(c, w, h) {
+        // Base light neutral block fill
+        c.fillStyle = '#eceff1';
+        c.fillRect(0, 0, w, h);
+
+        // Subtle grid
+        const gridStep = Math.max(28, Math.round(Math.min(w, h) / 14));
+        c.save();
+        c.strokeStyle = 'rgba(130, 145, 160, 0.18)';
+        c.lineWidth = 1;
+        c.beginPath();
+        for (let x = gridStep; x < w; x += gridStep) {
+          c.moveTo(x + 0.5, 0);
+          c.lineTo(x + 0.5, h);
+        }
+        for (let y = gridStep; y < h; y += gridStep) {
+          c.moveTo(0, y + 0.5);
+          c.lineTo(w, y + 0.5);
+        }
+        c.stroke();
+
+        // Schematic city blocks
+        c.fillStyle = '#dfe4e8';
+        const padX = w * 0.04;
+        const padY = h * 0.05;
+        const blocks = [
+          [padX, padY, w * 0.21, h * 0.27],
+          [w * 0.31, padY, w * 0.25, h * 0.27],
+          [w * 0.62, padY, w * 0.34, h * 0.27],
+          [padX, h * 0.42, w * 0.21, h * 0.24],
+          [w * 0.31, h * 0.42, w * 0.25, h * 0.24],
+          [w * 0.62, h * 0.42, w * 0.15, h * 0.24],
+          [w * 0.82, h * 0.42, w * 0.14, h * 0.24],
+          [padX, h * 0.75, w * 0.21, h * 0.20],
+          [w * 0.31, h * 0.75, w * 0.25, h * 0.20],
+          [w * 0.62, h * 0.75, w * 0.34, h * 0.20],
+        ];
+        c.strokeStyle = '#cfd6dc';
+        c.lineWidth = 1.5;
+        for (const [bx, by, bw, bh] of blocks) {
+          roundRectPath(c, bx, by, bw, bh, 6);
+          c.fill();
+          c.stroke();
+        }
+
+        // Major & minor roads
+        const hRoad1 = h * 0.36;
+        const hRoad2 = h * 0.705;
+        const vRoad1 = w * 0.28;
+        const vRoad2 = w * 0.59;
+        const vRoad3 = w * 0.795;
+
+        const roadWMain = Math.max(28, Math.round(Math.min(w, h) * 0.085));
+        const roadWSub = Math.max(20, Math.round(Math.min(w, h) * 0.055));
+
+        c.fillStyle = '#ffffff';
+        // Horizontal main roads
+        c.fillRect(0, hRoad1 - roadWMain / 2, w, roadWMain);
+        c.fillRect(0, hRoad2 - roadWSub / 2, w, roadWSub);
+        // Vertical roads
+        c.fillRect(vRoad1 - roadWSub / 2, 0, roadWSub, h);
+        c.fillRect(vRoad2 - roadWMain / 2, 0, roadWMain, h);
+        c.fillRect(vRoad3 - roadWSub / 2, hRoad1 - roadWMain / 2, roadWSub, hRoad2 - hRoad1 + roadWMain / 2);
+
+        // Road borders
+        c.strokeStyle = '#bcc5ce';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        // hRoad1 edges
+        c.moveTo(0, hRoad1 - roadWMain / 2); c.lineTo(w, hRoad1 - roadWMain / 2);
+        c.moveTo(0, hRoad1 + roadWMain / 2); c.lineTo(w, hRoad1 + roadWMain / 2);
+        // hRoad2 edges
+        c.moveTo(0, hRoad2 - roadWSub / 2); c.lineTo(w, hRoad2 - roadWSub / 2);
+        c.moveTo(0, hRoad2 + roadWSub / 2); c.lineTo(w, hRoad2 + roadWSub / 2);
+        c.stroke();
+
+        // Dashed centerlines on major roads
+        c.save();
+        c.strokeStyle = '#cbd3db';
+        c.lineWidth = 2;
+        c.setLineDash([12, 10]);
+        c.beginPath();
+        c.moveTo(0, hRoad1); c.lineTo(w, hRoad1);
+        c.moveTo(vRoad2, 0); c.lineTo(vRoad2, h);
+        c.stroke();
+        c.restore();
+
+        // Subtle watermark label
+        c.fillStyle = 'rgba(85, 98, 112, 0.45)';
+        c.font = `700 ${Math.max(12, Math.round(Math.min(w, h) * 0.026))}px sans-serif`;
+        c.textAlign = 'center';
+        c.textBaseline = 'bottom';
+        c.fillText('模擬街道底圖（可由右側「載入圖片」匯入 Google Map 截圖）', w / 2, h - 10);
+
+        c.restore();
+      }
+
+      function drawBaseMap(c, w, h) {
+        if (state.baseImg && state.baseImg.complete && state.baseImg.naturalWidth > 0) {
+          c.fillStyle = '#e5e8eb';
+          c.fillRect(0, 0, w, h);
+          const iw = state.baseImg.naturalWidth;
+          const ih = state.baseImg.naturalHeight;
+          const scale = Math.min(w / iw, h / ih);
+          const dw = iw * scale;
+          const dh = ih * scale;
+          const dx = (w - dw) / 2;
+          const dy = (h - dh) / 2;
+          c.drawImage(state.baseImg, dx, dy, dw, dh);
+        } else {
+          drawDefaultStreetMap(c, w, h);
+        }
+      }
+
+      // ============================================================
+      // Hose line drawing (unified blue with automatic mid + end arrows)
+      // ============================================================
+      function polylineLength(pts) {
+        let len = 0;
+        for (let i = 1; i < pts.length; i++) {
+          len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+        }
+        return len;
+      }
+
+      function samplePointAtDist(pts, targetDist) {
+        let acc = 0;
+        for (let i = 1; i < pts.length; i++) {
+          const dx = pts[i].x - pts[i - 1].x;
+          const dy = pts[i].y - pts[i - 1].y;
+          const seg = Math.hypot(dx, dy);
+          if (seg < 0.001) continue;
+          if (acc + seg >= targetDist) {
+            const t = (targetDist - acc) / seg;
+            return {
+              x: pts[i - 1].x + dx * t,
+              y: pts[i - 1].y + dy * t,
+              angle: Math.atan2(dy, dx),
+            };
+          }
+          acc += seg;
+        }
+        const last = pts[pts.length - 1];
+        const prev = pts[pts.length - 2] || last;
+        return { x: last.x, y: last.y, angle: Math.atan2(last.y - prev.y, last.x - prev.x) };
+      }
+
+      function drawArrowHead(c, x, y, angle, size, fill, stroke) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(angle);
+        c.beginPath();
+        c.moveTo(size * 0.62, 0);
+        c.lineTo(-size * 0.58, -size * 0.48);
+        c.lineTo(-size * 0.30, 0);
+        c.lineTo(-size * 0.58, size * 0.48);
+        c.closePath();
+        c.fillStyle = fill;
+        c.strokeStyle = stroke;
+        c.lineWidth = Math.max(1.5, size * 0.11);
+        c.lineJoin = 'round';
+        c.stroke();
+        c.fill();
+        c.restore();
+      }
+
+      function drawHose(c, hose, isSelected, scaleFactor) {
+        const pts = hose.points;
+        if (!pts || pts.length < 2) return;
+
+        const baseW = Math.max(5, 6 * scaleFactor);
+        const outlineW = baseW + Math.max(3, 3.5 * scaleFactor);
+
+        c.save();
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+
+        const tracePath = () => {
+          c.beginPath();
+          c.moveTo(pts[0].x * viewW, pts[0].y * viewH);
+          for (let i = 1; i < pts.length; i++) {
+            c.lineTo(pts[i].x * viewW, pts[i].y * viewH);
+          }
+        };
+
+        // White contrast halo so blue line stands out on satellite & road maps
+        if (isSelected) {
+          c.strokeStyle = '#ff9800';
+          c.lineWidth = outlineW + 5;
+          tracePath();
+          c.stroke();
+        }
+        c.strokeStyle = HOSE_OUTLINE;
+        c.lineWidth = outlineW;
+        tracePath();
+        c.stroke();
+
+        // Main unified blue hose stroke
+        c.strokeStyle = HOSE_COLOR;
+        c.lineWidth = baseW;
+        tracePath();
+        c.stroke();
+
+        // Compute pixel-space polyline for evenly spaced crisp directional arrows
+        const pxPts = pts.map((p) => ({ x: p.x * viewW, y: p.y * viewH }));
+        const totalLen = polylineLength(pxPts);
+        const arrowSize = Math.max(15, 17 * scaleFactor);
+
+        if (totalLen >= 28) {
+          // Midpoint arrows: always place at 50%, and if long add at 25% & 75% (or every ~150px)
+          if (totalLen > 320) {
+            const count = Math.min(8, Math.max(2, Math.floor(totalLen / 150)));
+            for (let i = 1; i < count; i++) {
+              const sample = samplePointAtDist(pxPts, (totalLen * i) / count);
+              drawArrowHead(c, sample.x, sample.y, sample.angle, arrowSize * 0.92, HOSE_COLOR, HOSE_OUTLINE);
+            }
+          } else if (totalLen >= 70) {
+            const mid = samplePointAtDist(pxPts, totalLen * 0.5);
+            drawArrowHead(c, mid.x, mid.y, mid.angle, arrowSize * 0.92, HOSE_COLOR, HOSE_OUTLINE);
+          }
+
+          // Endpoint arrow
+          const endSample = samplePointAtDist(pxPts, totalLen);
+          // Look slightly back along path for smooth direction
+          const backSample = samplePointAtDist(pxPts, Math.max(0, totalLen - Math.min(26, totalLen * 0.45)));
+          const endAngle = Math.atan2(endSample.y - backSample.y, endSample.x - backSample.x);
+          drawArrowHead(c, endSample.x, endSample.y, endAngle, arrowSize * 1.15, HOSE_COLOR, HOSE_OUTLINE);
+        }
+
+        // Start cap dot
+        c.fillStyle = HOSE_COLOR;
+        c.strokeStyle = HOSE_OUTLINE;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.arc(pxPts[0].x, pxPts[0].y, baseW * 0.65, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+
+        c.restore();
+      }
+
+      // ============================================================
+      // Item rendering & geometry measurement
+      // ============================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.arcTo(x + w, y, x + w, y + h, radius);
+        c.arcTo(x + w, y + h, x, y + h, radius);
+        c.arcTo(x, y + h, x, y, radius);
+        c.arcTo(x, y, x + w, y, radius);
+        c.closePath();
+      }
+
+      function getItemBaseSize(item, c) {
+        if (item.type === 'hydrant') {
+          return { w: 68, h: 68 };
+        }
+        if (item.type === 'fire') {
+          return { w: 66, h: 66 };
+        }
+        if (item.type === 'truck') {
+          const text = (item.text || '樹林61').trim() || '樹林61';
+          c.save();
+          c.font = '900 24px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+          const tw = c.measureText(text).width;
+          c.restore();
+          return { w: Math.max(96, tw + 28), h: 46 };
+        }
+        if (item.type === 'text') {
+          const text = (item.text || '標註文字').trim() || '標註文字';
+          c.save();
+          c.font = '800 22px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+          const tw = c.measureText(text).width;
+          c.restore();
+          return { w: Math.max(64, tw + 22), h: 36 };
+        }
+        return { w: 60, h: 60 };
+      }
+
+      function drawItem(c, item, showSelection) {
+        const px = item.x * viewW;
+        const py = item.y * viewH;
+        const { w, h } = getItemBaseSize(item, c);
+
+        c.save();
+        c.translate(px, py);
+        c.rotate(item.angle || 0);
+        c.scale(item.scale || 1, item.scale || 1);
+
+        if (item.type === 'hydrant') {
+          if (hydrantImg.complete && hydrantImg.naturalWidth > 0) {
+            c.drawImage(hydrantImg, -w / 2, -h / 2, w, h);
+          }
+        } else if (item.type === 'fire') {
+          if (fireImg.complete && fireImg.naturalWidth > 0) {
+            c.drawImage(fireImg, -w / 2, -h / 2, w, h);
+          }
+        } else if (item.type === 'truck') {
+          // High-contrast red-border white text box, bold black text (NO truck illustration)
+          c.shadowColor = 'rgba(0,0,0,0.28)';
+          c.shadowBlur = 6;
+          c.shadowOffsetY = 2;
+          roundRectPath(c, -w / 2, -h / 2, w, h, 7);
+          c.fillStyle = '#ffffff';
+          c.fill();
+          c.shadowColor = 'transparent';
+          c.lineWidth = 4;
+          c.strokeStyle = '#d91f26';
+          c.stroke();
+
+          c.fillStyle = '#111111';
+          c.font = '900 24px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText((item.text || '樹林61').trim() || '樹林61', 0, 1);
+        } else if (item.type === 'text') {
+          const text = (item.text || '標註文字').trim() || '標註文字';
+          c.font = '800 22px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          // Strong white halo around bold dark text for crisp map legibility
+          c.lineWidth = 6;
+          c.lineJoin = 'round';
+          c.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+          c.strokeText(text, 0, 1);
+          c.fillStyle = '#111827';
+          c.fillText(text, 0, 1);
+        }
+
+        // Selection box & desktop handles (not exported to PNG)
+        if (showSelection) {
+          const invScale = 1 / (item.scale || 1);
+          const pad = 8 * invScale;
+          c.strokeStyle = '#0d6efd';
+          c.lineWidth = 2 * invScale;
+          c.setLineDash([6 * invScale, 4 * invScale]);
+          c.strokeRect(-w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2);
+          c.setLineDash([]);
+
+          // Compute handle positions in local item coords
+          const hw = w / 2 + pad;
+          const hh = h / 2 + pad;
+          const rHandle = 11 * invScale;
+
+          // Rotate handle (top-center)
+          const rotDist = 28 * invScale;
+          c.beginPath();
+          c.moveTo(0, -hh);
+          c.lineTo(0, -hh - rotDist);
+          c.strokeStyle = '#0d6efd';
+          c.lineWidth = 2 * invScale;
+          c.stroke();
+
+          drawHandleCircle(c, 0, -hh - rotDist, rHandle, '#0d6efd', '#fff', invScale, 'rotate');
+          // Delete handle (top-right)
+          drawHandleCircle(c, hw, -hh, rHandle, '#d93025', '#fff', invScale, 'delete');
+          // Scale handle (bottom-right)
+          drawHandleCircle(c, hw, hh, rHandle, '#198754', '#fff', invScale, 'scale');
+        }
+
+        c.restore();
+      }
+
+      function drawHandleCircle(c, x, y, r, fill, stroke, invScale, kind) {
+        c.save();
+        c.translate(x, y);
+        c.beginPath();
+        c.arc(0, 0, r, 0, Math.PI * 2);
+        c.fillStyle = fill;
+        c.fill();
+        c.lineWidth = 2 * invScale;
+        c.strokeStyle = stroke;
+        c.stroke();
+
+        // Crisp mini glyph
+        c.strokeStyle = stroke;
+        c.lineWidth = 2 * invScale;
+        c.lineCap = 'round';
+        if (kind === 'delete') {
+          const s = r * 0.42;
+          c.beginPath();
+          c.moveTo(-s, -s); c.lineTo(s, s);
+          c.moveTo(s, -s); c.lineTo(-s, s);
+          c.stroke();
+        } else if (kind === 'scale') {
+          const s = r * 0.42;
+          c.beginPath();
+          c.moveTo(-s, -s); c.lineTo(s, s);
+          c.moveTo(s - s * 0.7, s); c.lineTo(s, s); c.lineTo(s, s - s * 0.7);
+          c.moveTo(-s + s * 0.7, -s); c.lineTo(-s, -s); c.lineTo(-s, -s + s * 0.7);
+          c.stroke();
+        } else if (kind === 'rotate') {
+          const s = r * 0.44;
+          c.beginPath();
+          c.arc(0, 0, s, -Math.PI * 0.85, Math.PI * 0.55);
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      function drawHoseDeleteHandle(c, hose) {
+        const pts = hose.points;
+        if (!pts || pts.length < 2) return;
+        const pxPts = pts.map((p) => ({ x: p.x * viewW, y: p.y * viewH }));
+        const total = polylineLength(pxPts);
+        const mid = samplePointAtDist(pxPts, total * 0.5);
+        const hx = mid.x;
+        const hy = mid.y - 28;
+        c.save();
+        drawHandleCircle(c, hx, hy, 13, '#d93025', '#fff', 1, 'delete');
+        c.restore();
+      }
+
+      // ============================================================
+      // Main render function (shared by screen + high-res PNG export)
+      // ============================================================
+      function render(targetCtx, w, h, interactive) {
+        targetCtx.save();
+        if (interactive) {
+          targetCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        } else {
+          targetCtx.setTransform(1, 0, 0, 1, 0, 0);
+        }
+
+        const prevW = viewW;
+        const prevH = viewH;
+        if (!interactive) {
+          viewW = w;
+          viewH = h;
+        }
+
+        const scaleFactor = interactive ? 1 : (w / Math.max(prevW, 1));
+
+        drawBaseMap(targetCtx, w, h);
+
+        // Draw hose lines
+        for (const hose of state.hoses) {
+          const sel = interactive && hose.id === state.selectedHoseId;
+          drawHose(targetCtx, hose, sel, scaleFactor);
+        }
+        if (state.activeHose) {
+          drawHose(targetCtx, state.activeHose, false, scaleFactor);
+        }
+
+        // Draw items (hydrants, fire trucks, fire points, labels)
+        if (!interactive) {
+          for (const item of state.items) {
+            targetCtx.save();
+            const px = item.x * w;
+            const py = item.y * h;
+            const { w: iw, h: ih } = getItemBaseSize(item, targetCtx);
+            targetCtx.translate(px, py);
+            targetCtx.rotate(item.angle || 0);
+            targetCtx.scale((item.scale || 1) * scaleFactor, (item.scale || 1) * scaleFactor);
+            if (item.type === 'hydrant' && hydrantImg.complete) {
+              targetCtx.drawImage(hydrantImg, -iw / 2, -ih / 2, iw, ih);
+            } else if (item.type === 'fire' && fireImg.complete) {
+              targetCtx.drawImage(fireImg, -iw / 2, -ih / 2, iw, ih);
+            } else if (item.type === 'truck') {
+              targetCtx.shadowColor = 'rgba(0,0,0,0.28)';
+              targetCtx.shadowBlur = 6;
+              targetCtx.shadowOffsetY = 2;
+              roundRectPath(targetCtx, -iw / 2, -ih / 2, iw, ih, 7);
+              targetCtx.fillStyle = '#ffffff';
+              targetCtx.fill();
+              targetCtx.shadowColor = 'transparent';
+              targetCtx.lineWidth = 4;
+              targetCtx.strokeStyle = '#d91f26';
+              targetCtx.stroke();
+              targetCtx.fillStyle = '#111111';
+              targetCtx.font = '900 24px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+              targetCtx.textAlign = 'center';
+              targetCtx.textBaseline = 'middle';
+              targetCtx.fillText((item.text || '樹林61').trim() || '樹林61', 0, 1);
+            } else if (item.type === 'text') {
+              const text = (item.text || '標註文字').trim() || '標註文字';
+              targetCtx.font = '800 22px -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
+              targetCtx.textAlign = 'center';
+              targetCtx.textBaseline = 'middle';
+              targetCtx.lineWidth = 6;
+              targetCtx.lineJoin = 'round';
+              targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+              targetCtx.strokeText(text, 0, 1);
+              targetCtx.fillStyle = '#111827';
+              targetCtx.fillText(text, 0, 1);
+            }
+            targetCtx.restore();
+          }
+        } else {
+          for (const item of state.items) {
+            drawItem(targetCtx, item, item.id === state.selectedItemId);
+          }
+          if (state.selectedHoseId != null) {
+            const selHose = state.hoses.find((hh) => hh.id === state.selectedHoseId);
+            if (selHose) drawHoseDeleteHandle(targetCtx, selHose);
+          }
+        }
+
+        if (!interactive) {
+          viewW = prevW;
+          viewH = prevH;
+        }
+        targetCtx.restore();
+      }
+
+      // ============================================================
+      // Hit testing
+      // ============================================================
+      function toLocal(item, px, py) {
+        const dx = px - item.x * viewW;
+        const dy = py - item.y * viewH;
+        const cos = Math.cos(-(item.angle || 0));
+        const sin = Math.sin(-(item.angle || 0));
+        const s = item.scale || 1;
+        return {
+          x: (dx * cos - dy * sin) / s,
+          y: (dx * sin + dy * cos) / s,
+        };
+      }
+
+      function hitTestHandle(item, px, py) {
+        if (!item) return null;
+        const { w, h } = getItemBaseSize(item, ctx);
+        const s = item.scale || 1;
+        const invScale = 1 / s;
+        const pad = 8 * invScale;
+        const hw = w / 2 + pad;
+        const hh = h / 2 + pad;
+        const rotDist = 28 * invScale;
+        const hitR = 20 * invScale; // generous touch/mouse hit target
+        const loc = toLocal(item, px, py);
+
+        if (Math.hypot(loc.x - hw, loc.y - (-hh)) <= hitR) return 'delete';
+        if (Math.hypot(loc.x - hw, loc.y - hh) <= hitR) return 'scale';
+        if (Math.hypot(loc.x - 0, loc.y - (-hh - rotDist)) <= hitR) return 'rotate';
+        return null;
+      }
+
+      function hitTestItem(px, py) {
+        for (let i = state.items.length - 1; i >= 0; i--) {
+          const item = state.items[i];
+          const { w, h } = getItemBaseSize(item, ctx);
+          const loc = toLocal(item, px, py);
+          const extra = 8 / (item.scale || 1);
+          if (Math.abs(loc.x) <= w / 2 + extra && Math.abs(loc.y) <= h / 2 + extra) {
+            return item;
+          }
+        }
+        return null;
+      }
+
+      function distToSegment(px, py, x1, y1, x2, y2) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq < 0.0001) return Math.hypot(px - x1, py - y1);
+        let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+      }
+
+      function hitTestHoseDelete(hose, px, py) {
+        const pxPts = hose.points.map((p) => ({ x: p.x * viewW, y: p.y * viewH }));
+        const total = polylineLength(pxPts);
+        const mid = samplePointAtDist(pxPts, total * 0.5);
+        return Math.hypot(px - mid.x, py - (mid.y - 28)) <= 22;
+      }
+
+      function hitTestHose(px, py) {
+        for (let i = state.hoses.length - 1; i >= 0; i--) {
+          const pts = state.hoses[i].points;
+          for (let j = 1; j < pts.length; j++) {
+            const d = distToSegment(
+              px, py,
+              pts[j - 1].x * viewW, pts[j - 1].y * viewH,
+              pts[j].x * viewW, pts[j].y * viewH
+            );
+            if (d <= 14) return state.hoses[i];
+          }
+        }
+        return null;
+      }
+
+      function getSelectedItem() {
+        return state.items.find((it) => it.id === state.selectedItemId) || null;
+      }
+
+      // ============================================================
+      // Pointer / Multi-touch Gesture Handling
+      // Single-finger drag, Two-finger pinch+rotate on selected object,
+      // Desktop corner handles, Double-tap/click text edit
+      // ============================================================
+      const activePointers = new Map(); // pointerId -> {x, y}
+      let dragState = null; // { mode: 'move'|'scale'|'rotate'|'hose'|'pinch', ... }
+      let lastTap = { time: 0, itemId: null, x: 0, y: 0 };
+
+      function getCanvasPoint(e) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      }
+
+      function startPinchIfPossible() {
+        if (activePointers.size !== 2) return false;
+        const item = getSelectedItem();
+        if (!item) return false;
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        dragState = {
+          mode: 'pinch',
+          item,
+          startDist: Math.max(dist, 12),
+          startAngle: angle,
+          origScale: item.scale || 1,
+          origAngle: item.angle || 0,
+          origX: item.x,
+          origY: item.y,
+          startMidX: midX,
+          startMidY: midY,
+        };
+        return true;
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        canvas.setPointerCapture(e.pointerId);
+        const pt = getCanvasPoint(e);
+        activePointers.set(e.pointerId, pt);
+
+        // Two-finger pinch/rotate for selected object (works anywhere on canvas!)
+        if (activePointers.size === 2 && !state.drawMode) {
+          if (state.activeHose) state.activeHose = null;
+          if (startPinchIfPossible()) return;
+        }
+        if (activePointers.size > 2) return;
+
+        // Hose drawing mode
+        if (state.drawMode) {
+          state.selectedItemId = null;
+          state.selectedHoseId = null;
+          state.activeHose = {
+            id: state.nextId++,
+            points: [{ x: pt.x / viewW, y: pt.y / viewH }],
+          };
+          dragState = { mode: 'hose' };
+          scheduleRender();
+          return;
+        }
+
+        // Check selected hose delete handle first
+        if (state.selectedHoseId != null) {
+          const selHose = state.hoses.find((hh) => hh.id === state.selectedHoseId);
+          if (selHose && hitTestHoseDelete(selHose, pt.x, pt.y)) {
+            state.hoses = state.hoses.filter((hh) => hh.id !== selHose.id);
+            state.selectedHoseId = null;
+            dragState = null;
+            showToast('已刪除該條水線');
+            scheduleRender();
+            return;
+          }
+        }
+
+        // Check selected item handles (rotate / scale / delete)
+        const currentSel = getSelectedItem();
+        if (currentSel) {
+          const handle = hitTestHandle(currentSel, pt.x, pt.y);
+          if (handle === 'delete') {
+            state.items = state.items.filter((it) => it.id !== currentSel.id);
+            state.selectedItemId = null;
+            dragState = null;
+            scheduleRender();
+            return;
+          }
+          if (handle === 'scale') {
+            const cx = currentSel.x * viewW;
+            const cy = currentSel.y * viewH;
+            dragState = {
+              mode: 'scale',
+              item: currentSel,
+              startDist: Math.max(Math.hypot(pt.x - cx, pt.y - cy), 12),
+              origScale: currentSel.scale || 1,
+            };
+            return;
+          }
+          if (handle === 'rotate') {
+            const cx = currentSel.x * viewW;
+            const cy = currentSel.y * viewH;
+            dragState = {
+              mode: 'rotate',
+              item: currentSel,
+              startAngle: Math.atan2(pt.y - cy, pt.x - cx),
+              origAngle: currentSel.angle || 0,
+            };
+            return;
+          }
+        }
+
+        // Check items hit
+        const hitItem = hitTestItem(pt.x, pt.y);
+        if (hitItem) {
+          // Bring to front
+          state.items = state.items.filter((it) => it.id !== hitItem.id);
+          state.items.push(hitItem);
+          state.selectedItemId = hitItem.id;
+          state.selectedHoseId = null;
+
+          // Double tap detection for editable items
+          const now = Date.now();
+          if (
+            (hitItem.type === 'truck' || hitItem.type === 'text') &&
+            lastTap.itemId === hitItem.id &&
+            now - lastTap.time < 340 &&
+            Math.hypot(pt.x - lastTap.x, pt.y - lastTap.y) < 32
+          ) {
+            lastTap = { time: 0, itemId: null, x: 0, y: 0 };
+            dragState = null;
+            scheduleRender();
+            openEditModal(hitItem);
+            return;
+          }
+          lastTap = { time: now, itemId: hitItem.id, x: pt.x, y: pt.y };
+
+          dragState = {
+            mode: 'move',
+            item: hitItem,
+            offsetX: pt.x - hitItem.x * viewW,
+            offsetY: pt.y - hitItem.y * viewH,
+          };
+          scheduleRender();
+          return;
+        }
+
+        // Check hose hit
+        const hitHose = hitTestHose(pt.x, pt.y);
+        if (hitHose) {
+          state.selectedItemId = null;
+          state.selectedHoseId = hitHose.id;
+          dragState = null;
+          scheduleRender();
+          return;
+        }
+
+        // Empty canvas tap clears selection
+        state.selectedItemId = null;
+        state.selectedHoseId = null;
+        dragState = null;
+        scheduleRender();
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!activePointers.has(e.pointerId)) return;
+        e.preventDefault();
+        const pt = getCanvasPoint(e);
+        activePointers.set(e.pointerId, pt);
+
+        if (!dragState) return;
+
+        if (dragState.mode === 'pinch' && activePointers.size >= 2) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+          const midX = (pts[0].x + pts[1].x) / 2;
+          const midY = (pts[0].y + pts[1].y) / 2;
+
+          const item = dragState.item;
+          item.scale = clamp(dragState.origScale * (dist / dragState.startDist), 0.35, 4.5);
+          item.angle = dragState.origAngle + (angle - dragState.startAngle);
+          item.x = clamp(dragState.origX + (midX - dragState.startMidX) / viewW, 0.02, 0.98);
+          item.y = clamp(dragState.origY + (midY - dragState.startMidY) / viewH, 0.02, 0.98);
+          scheduleRender();
+          return;
+        }
+
+        if (dragState.mode === 'hose' && state.activeHose) {
+          const pts = state.activeHose.points;
+          const prev = pts[pts.length - 1];
+          const nx = clamp(pt.x / viewW, 0, 1);
+          const ny = clamp(pt.y / viewH, 0, 1);
+          if (Math.hypot((nx - prev.x) * viewW, (ny - prev.y) * viewH) >= 6) {
+            pts.push({ x: nx, y: ny });
+            scheduleRender();
+          }
+          return;
+        }
+
+        if (dragState.mode === 'move') {
+          const item = dragState.item;
+          item.x = clamp((pt.x - dragState.offsetX) / viewW, 0.02, 0.98);
+          item.y = clamp((pt.y - dragState.offsetY) / viewH, 0.02, 0.98);
+          scheduleRender();
+          return;
+        }
+
+        if (dragState.mode === 'scale') {
+          const item = dragState.item;
+          const cx = item.x * viewW;
+          const cy = item.y * viewH;
+          const dist = Math.hypot(pt.x - cx, pt.y - cy);
+          item.scale = clamp(dragState.origScale * (dist / dragState.startDist), 0.35, 4.5);
+          scheduleRender();
+          return;
+        }
+
+        if (dragState.mode === 'rotate') {
+          const item = dragState.item;
+          const cx = item.x * viewW;
+          const cy = item.y * viewH;
+          const curAngle = Math.atan2(pt.y - cy, pt.x - cx);
+          item.angle = dragState.origAngle + (curAngle - dragState.startAngle);
+          scheduleRender();
+        }
+      });
+
+      function endPointer(e) {
+        activePointers.delete(e.pointerId);
+
+        if (dragState && dragState.mode === 'hose' && state.activeHose) {
+          const pxPts = state.activeHose.points.map((p) => ({ x: p.x * viewW, y: p.y * viewH }));
+          if (state.activeHose.points.length >= 2 && polylineLength(pxPts) >= 18) {
+            state.hoses.push(state.activeHose);
+          }
+          state.activeHose = null;
+          dragState = null;
+          scheduleRender();
+          return;
+        }
+
+        if (activePointers.size === 1 && dragState && dragState.mode === 'pinch') {
+          // Seamlessly transition back to single-finger move without jumping
+          const remaining = Array.from(activePointers.values())[0];
+          const item = dragState.item;
+          dragState = {
+            mode: 'move',
+            item,
+            offsetX: remaining.x - item.x * viewW,
+            offsetY: remaining.y - item.y * viewH,
+          };
+          return;
+        }
+
+        if (activePointers.size === 0) {
+          dragState = null;
+        }
+      }
+
+      canvas.addEventListener('pointerup', endPointer);
+      canvas.addEventListener('pointercancel', endPointer);
+
+      // Extra desktop dblclick safeguard
+      canvas.addEventListener('dblclick', (e) => {
+        if (state.drawMode) return;
+        const pt = getCanvasPoint(e);
+        const hitItem = hitTestItem(pt.x, pt.y);
+        if (hitItem && (hitItem.type === 'truck' || hitItem.type === 'text')) {
+          state.selectedItemId = hitItem.id;
+          scheduleRender();
+          openEditModal(hitItem);
+        }
+      });
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      // ============================================================
+      // Toolbar actions (EXACTLY 9 buttons)
+      // ============================================================
+      function setDrawMode(enabled) {
+        state.drawMode = enabled;
+        stage.classList.toggle('draw-mode', enabled);
+        btnHose.classList.toggle('active', enabled);
+        if (enabled) {
+          state.selectedItemId = null;
+          state.selectedHoseId = null;
+          scheduleRender();
+        }
+      }
+
+      function addItem(type, defaultText) {
+        setDrawMode(false);
+        // Slight stagger if multiple items added at center so they don't hide completely
+        const jitter = ((state.items.length % 5) - 2) * 0.018;
+        const item = {
+          id: state.nextId++,
+          type,
+          x: clamp(0.5 + jitter, 0.15, 0.85),
+          y: clamp(0.5 + jitter, 0.15, 0.85),
+          scale: 1,
+          angle: 0,
+          text: defaultText || '',
+        };
+        state.items.push(item);
+        state.selectedItemId = item.id;
+        state.selectedHoseId = null;
+        scheduleRender();
+      }
+
+      // 1. Load image
+      btnLoad.addEventListener('click', () => {
+        setDrawMode(false);
+        fileInput.value = '';
+        fileInput.click();
+      });
+
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = reader.result;
+          loadBaseImage(dataUrl, () => {
+            state.baseDataUrl = dataUrl;
+            showToast('底圖載入成功');
+            scheduleRender();
+          });
+        };
+        reader.onerror = () => showToast('讀取圖片失敗');
+        reader.readAsDataURL(file);
+      });
+
+      function loadBaseImage(dataUrl, onDone) {
+        const img = new Image();
+        img.onload = () => {
+          state.baseImg = img;
+          if (onDone) onDone();
+        };
+        img.onerror = () => showToast('圖片格式不支援');
+        img.src = dataUrl;
+      }
+
+      // 2. Hydrant
+      btnHydrant.addEventListener('click', () => addItem('hydrant'));
+
+      // 3. Fire Truck (clean high-contrast red-border white box, default 樹林61)
+      btnTruck.addEventListener('click', () => addItem('truck', '樹林61'));
+
+      // 4. Fire Point
+      btnFire.addEventListener('click', () => addItem('fire'));
+
+      // 5. Hose Line (unified blue toggle)
+      btnHose.addEventListener('click', () => {
+        setDrawMode(!state.drawMode);
+      });
+
+      // 6. Text label
+      btnText.addEventListener('click', () => {
+        addItem('text', '水源標註');
+        const added = state.items[state.items.length - 1];
+        if (added) openEditModal(added);
+      });
+
+      // 7. Save draft to local IndexedDB
+      btnSave.addEventListener('click', async () => {
+        setDrawMode(false);
+        const payload = {
+          version: 1,
+          savedAt: new Date().toISOString(),
+          baseDataUrl: state.baseDataUrl,
+          items: state.items,
+          hoses: state.hoses,
+          nextId: state.nextId,
+        };
+        const ok = await saveDraftToStorage(payload);
+        if (ok) {
+          showToast('已暫存至本機裝置');
+        } else {
+          showToast('暫存失敗，請確認儲存空間');
+        }
+      });
+
+      // 8. Download high-res PNG
+      btnDownload.addEventListener('click', () => {
+        setDrawMode(false);
+        const exportScale = Math.max(2, Math.min(3, Math.ceil(1920 / Math.max(viewW, 1))));
+        const ew = Math.round(viewW * exportScale);
+        const eh = Math.round(viewH * exportScale);
+        const out = document.createElement('canvas');
+        out.width = ew;
+        out.height = eh;
+        const outCtx = out.getContext('2d');
+
+        render(outCtx, ew, eh, false);
+
+        const ts = formatTimestamp(new Date());
+        const filename = `消防水源部署圖_${ts}.png`;
+
+        try {
+          out.toBlob(async (blob) => {
+            if (!blob) {
+              fallbackDataUrlExport(out.toDataURL('image/png'), filename);
+              return;
+            }
+            const dataUrl = out.toDataURL('image/png');
+            // On iOS/Android standalone PWA, try share sheet first if available for direct album save
+            const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+            const file = typeof File !== 'undefined' ? new File([blob], filename, { type: 'image/png' }) : null;
+            if (isMobile && file && navigator.canShare && navigator.canShare({ files: [file] })) {
+              try {
+                await navigator.share({ files: [file], title: '消防水源部署圖' });
+                showToast('已開啟儲存／分享選單');
+                return;
+              } catch (shareErr) {
+                if (shareErr && shareErr.name === 'AbortError') return;
+              }
+            }
+            // Standard browser download
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            if (isMobile && /iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+              exportImg.src = dataUrl;
+              exportModal.classList.add('open');
+            } else {
+              showToast('已下載高解析度 PNG');
+            }
+          }, 'image/png');
+        } catch (_err) {
+          fallbackDataUrlExport(out.toDataURL('image/png'), filename);
+        }
+      });
+
+      function fallbackDataUrlExport(dataUrl, filename) {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        exportImg.src = dataUrl;
+        exportModal.classList.add('open');
+      }
+
+      function formatTimestamp(d) {
+        const p = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+      }
+
+      // 9. Clear canvas with anti-mistap confirm
+      btnClear.addEventListener('click', () => {
+        setDrawMode(false);
+        clearModal.classList.add('open');
+      });
+
+      clearCancel.addEventListener('click', () => clearModal.classList.remove('open'));
+      clearConfirm.addEventListener('click', () => {
+        state.baseDataUrl = null;
+        state.baseImg = null;
+        state.items = [];
+        state.hoses = [];
+        state.selectedItemId = null;
+        state.selectedHoseId = null;
+        state.activeHose = null;
+        clearModal.classList.remove('open');
+        showToast('畫布已清除');
+        scheduleRender();
+      });
+
+      // ============================================================
+      // Edit text modal
+      // ============================================================
+      let editingItem = null;
+
+      function openEditModal(item) {
+        editingItem = item;
+        editModalTitle.textContent = item.type === 'truck' ? '編輯消防車分隊／代號' : '編輯標註文字';
+        editInput.placeholder = item.type === 'truck' ? '例如：樹林61、樹林11' : '請輸入文字內容';
+        editInput.value = item.text || '';
+        editModal.classList.add('open');
+        setTimeout(() => {
+          editInput.focus();
+          editInput.select();
+        }, 40);
+      }
+
+      function closeEditModal() {
+        editingItem = null;
+        editModal.classList.remove('open');
+      }
+
+      function commitEditModal() {
+        if (editingItem) {
+          const val = editInput.value.trim();
+          editingItem.text = val || (editingItem.type === 'truck' ? '樹林61' : '標註文字');
+          scheduleRender();
+        }
+        closeEditModal();
+      }
+
+      editCancel.addEventListener('click', closeEditModal);
+      editOk.addEventListener('click', commitEditModal);
+      editInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitEditModal();
+        } else if (e.key === 'Escape') {
+          closeEditModal();
+        }
+      });
+
+      exportClose.addEventListener('click', () => exportModal.classList.remove('open'));
+
+      // Close modals if clicking outside card
+      [editModal, clearModal, restoreModal, exportModal].forEach((backdrop) => {
+        backdrop.addEventListener('click', (e) => {
+          if (e.target === backdrop) {
+            backdrop.classList.remove('open');
+            if (backdrop === editModal) editingItem = null;
+          }
+        });
+      });
+
+      // Keyboard Delete/Backspace shortcut for desktop testing
+      window.addEventListener('keydown', (e) => {
+        if (editModal.classList.contains('open')) return;
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          if (state.selectedItemId != null) {
+            state.items = state.items.filter((it) => it.id !== state.selectedItemId);
+            state.selectedItemId = null;
+            scheduleRender();
+          } else if (state.selectedHoseId != null) {
+            state.hoses = state.hoses.filter((hh) => hh.id !== state.selectedHoseId);
+            state.selectedHoseId = null;
+            scheduleRender();
+          }
+        } else if (e.key === 'Escape' && state.drawMode) {
+          setDrawMode(false);
+        }
+      });
+
+      // ============================================================
+      // Auto-check local draft on launch
+      // ============================================================
+      let pendingDraft = null;
+
+      function applyDraft(draft) {
+        state.items = Array.isArray(draft.items) ? draft.items : [];
+        state.hoses = Array.isArray(draft.hoses) ? draft.hoses : [];
+        state.nextId = Number(draft.nextId) || (state.items.length + state.hoses.length + 1);
+        state.selectedItemId = null;
+        state.selectedHoseId = null;
+        if (draft.baseDataUrl) {
+          state.baseDataUrl = draft.baseDataUrl;
+          loadBaseImage(draft.baseDataUrl, () => scheduleRender());
+        } else {
+          state.baseDataUrl = null;
+          state.baseImg = null;
+        }
+        scheduleRender();
+        showToast('已還原上次暫存');
+      }
+
+      restoreSkip.addEventListener('click', () => {
+        pendingDraft = null;
+        restoreModal.classList.remove('open');
+      });
+
+      restoreOk.addEventListener('click', () => {
+        restoreModal.classList.remove('open');
+        if (pendingDraft) {
+          applyDraft(pendingDraft);
+          pendingDraft = null;
+        }
+      });
+
+      async function checkDraftOnBoot() {
+        const draft = await loadDraftFromStorage();
+        if (!draft) return;
+        const hasContent = Boolean(
+          draft.baseDataUrl ||
+          (draft.items && draft.items.length > 0) ||
+          (draft.hoses && draft.hoses.length > 0)
+        );
+        if (!hasContent) return;
+
+        pendingDraft = draft;
+        let timeLabel = '';
+        if (draft.savedAt) {
+          const d = new Date(draft.savedAt);
+          if (!isNaN(d.getTime())) {
+            timeLabel = `（儲存於 ${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}）`;
+          }
+        }
+        restoreDesc.textContent = `偵測到本機暫存的部署圖${timeLabel}，是否立即還原？`;
+        restoreModal.classList.add('open');
+      }
+
+      // ============================================================
+      // Register offline Service Worker
+      // ============================================================
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+
+      // Init
+      resizeCanvas();
+      checkDraftOnBoot();
+    })();
+  </script>
+</body>
+</html>
