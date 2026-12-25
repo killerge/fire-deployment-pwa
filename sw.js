@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fire-deployment-offline-v3';
+const CACHE_NAME = 'fire-deployment-offline-v4';
 const ASSETS = [
   './',
   './index.html',
