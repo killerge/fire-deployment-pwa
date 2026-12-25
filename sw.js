@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fire-deployment-offline-v2';
+const CACHE_NAME = 'fire-deployment-offline-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -28,6 +28,29 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
+  const isHTML =
+    event.request.mode === 'navigate' ||
+    (event.request.headers.get('accept') || '').includes('text/html');
+
+  // Network-First for HTML so online devices always receive latest updates immediately,
+  // while falling back seamlessly to cached index.html when offline.
+  if (isHTML) {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  // Cache-First for static icons/manifest
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;
