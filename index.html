@@ -1590,7 +1590,9 @@
           const bt = getBaseTransform();
 
           const item = dragState.item;
-          item.scale = clamp(dragState.origScale * (dist / dragState.startDist), 0.35, 4.5);
+          const minS = 0.12 / bt.scale;
+          const maxS = 8.0 / bt.scale;
+          item.scale = clamp(dragState.origScale * (dist / dragState.startDist), minS, maxS);
           item.angle = dragState.origAngle + (angle - dragState.startAngle);
           item.x = dragState.origX + (midX - dragState.startMidX) / (viewW * bt.scale);
           item.y = dragState.origY + (midY - dragState.startMidY) / (viewH * bt.scale);
@@ -1642,9 +1644,12 @@
 
         if (dragState.mode === 'scale') {
           const item = dragState.item;
+          const bt = getBaseTransform();
           const cp = worldToScreen(item.x, item.y, viewW, viewH);
           const dist = Math.hypot(pt.x - cp.x, pt.y - cp.y);
-          item.scale = clamp(dragState.origScale * (dist / dragState.startDist), 0.35, 4.5);
+          const minS = 0.12 / bt.scale;
+          const maxS = 8.0 / bt.scale;
+          item.scale = clamp(dragState.origScale * (dist / dragState.startDist), minS, maxS);
           scheduleRender();
           return;
         }
